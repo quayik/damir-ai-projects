@@ -1,0 +1,3061 @@
+{
+  "name": "(CONTENT) Tariffs Bot — Processor",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1136,
+        80
+      ],
+      "id": "ce034608-8f18-4ca5-b227-71c99b6a3d4a",
+      "name": "Execute Workflow Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "e8Jwcqo1X0ljSs0D",
+          "mode": "list"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chat_id",
+              "keyValue": "={{ $json.chat_id }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        -880,
+        80
+      ],
+      "id": "5011b54e-f3fe-4ac7-ba95-197ee8f058c5",
+      "name": "Data Table — Load session row"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const row = $json;\n\nlet texts = [];\nlet files = [];\n\ntry {\n  texts = JSON.parse(row.buffer_texts_json || '[]');\n} catch {\n  texts = [];\n}\n\ntry {\n  files = JSON.parse(row.buffer_files_json || '[]');\n} catch {\n  files = [];\n}\n\nreturn {\n  json: {\n    ...row,\n    buffer_texts: texts,\n    buffer_files: files\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -656,
+        80
+      ],
+      "id": "b305e540-4680-408a-8d1d-757443d1c51a",
+      "name": "Code — Parse buffers"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const row = $json;\nconst texts = row.buffer_texts || [];\n\nlet sessionCurl = '';\nconst layoutParts = [];\n\nfor (const item of texts) {\n  const t = String(item.text || '').trim();\n  if (!t) continue;\n\n  if (!sessionCurl && t.includes('/event/v1/backoffice/sessions/')) {\n    sessionCurl = t;\n  } else {\n    layoutParts.push(t);\n  }\n}\n\nreturn {\n  json: {\n    ...row,\n    session_curl_found: sessionCurl,\n    layout_text_combined: layoutParts.join('\\n\\n')\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -448,
+        80
+      ],
+      "id": "b1167ca6-25cf-44ad-8844-565a858aab78",
+      "name": "Code — Extract cURL and layout text"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.session_curl_found }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -224,
+        80
+      ],
+      "id": "260b46fb-801c-426f-80b9-f20037a2882b",
+      "name": "IF — session curl found?"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "e8Jwcqo1X0ljSs0D",
+          "mode": "list"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chat_id",
+              "keyValue": "={{ $json.chat_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "last_status": "error",
+            "last_error": "Не найден основной cURL по сессии",
+            "locked": false,
+            "lock_reason": "",
+            "mode": "idle",
+            "updated_at": "={{ new Date().toISOString() }}"
+          }
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        -32,
+        512
+      ],
+      "id": "baa69e32-8170-4278-a9da-44f598ce1ba0",
+      "name": "Data Table — Save no cURL error"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "Не найден основной cURL по сессии.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        192,
+        512
+      ],
+      "id": "e2137747-8b79-4935-a1a5-386cd117efbb",
+      "name": "Telegram — Send no cURL error",
+      "webhookId": "5e7d145b-4b19-493a-a2d9-5d2a7cafdfe6",
+      "credentials": {
+        "telegramApi": {
+          "id": "1gnXsvABlTJfiE8n",
+          "name": "Content Internal Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const row = $json;\nconst curl = row.session_curl_found || '';\n\nfunction extractSingle(regex, text) {\n  const m = text.match(regex);\n  return m ? m[1] : '';\n}\n\nconst url =\n  extractSingle(/curl\\s+'([^']+)'/, curl) ||\n  extractSingle(/curl\\s+\"([^\"]+)\"/, curl);\n\nconst sessionIdMatch = url.match(/\\/sessions\\/(\\d+)/);\nconst session_id = sessionIdMatch ? Number(sessionIdMatch[1]) : null;\n\nconst base_url = url ? url.split('/event/')[0] : '';\n\nconst cookie =\n  extractSingle(/-b\\s+'([^']+)'/, curl) ||\n  extractSingle(/-b\\s+\"([^\"]+)\"/, curl);\n\nlet csrf =\n  extractSingle(/-H\\s+'x-csrf-token:\\s*([^']+)'/, curl) ||\n  extractSingle(/-H\\s+\"x-csrf-token:\\s*([^\"]+)\"/, curl);\n\nif (!csrf && cookie) {\n  const m = cookie.match(/(?:^|;\\s*)csrf_token=([^;]+)/);\n  if (m) csrf = m[1];\n}\n\nreturn {\n  json: {\n    ...row,\n    parsed_request: {\n      session_id,\n      base_url,\n      headers: {\n        cookie,\n        'x-csrf-token': csrf\n      }\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        16,
+        -112
+      ],
+      "id": "9d3be40b-83bd-4529-afbf-d75f9f286621",
+      "name": "Code — Parse cURL"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "e8Jwcqo1X0ljSs0D",
+          "mode": "list",
+          "cachedResultName": "(CONTENT) Internal bot sessions",
+          "cachedResultUrl": "/projects/UAYN037wYKkskwgH/datatables/e8Jwcqo1X0ljSs0D"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chat_id",
+              "keyValue": "={{ $json.chat_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "session_curl": "={{ $('Code — Parse cURL').item.json.session_curl_found }}",
+            "session_id": "={{ $json.parsed_request.session_id }}",
+            "updated_at": "={{ new Date().toISOString() }}",
+            "base_url": "={{ $json.parsed_request.base_url }}",
+            "request_headers_json": "={{ JSON.stringify($json.parsed_request.headers) }}",
+            "hall_version_id": "={{ $json.session_meta.hall_version_id }}",
+            "event_id": "={{ $json.session_meta.event_id }}",
+            "venue_id": "={{ $json.session_meta.venue_id }}",
+            "chat_id": "={{ $('Code — Parse cURL').item.json.chat_id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chat_id",
+              "displayName": "chat_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "user_id",
+              "displayName": "user_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "session_key",
+              "displayName": "session_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "mode",
+              "displayName": "mode",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "buffer_texts_json",
+              "displayName": "buffer_texts_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "buffer_files_json",
+              "displayName": "buffer_files_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "root_message_id",
+              "displayName": "root_message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "last_callback_data",
+              "displayName": "last_callback_data",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "started_at",
+              "displayName": "started_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "lock_reason",
+              "displayName": "lock_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "locked",
+              "displayName": "locked",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "session_curl",
+              "displayName": "session_curl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "session_id",
+              "displayName": "session_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "hall_version_id",
+              "displayName": "hall_version_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "event_id",
+              "displayName": "event_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "venue_id",
+              "displayName": "venue_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "normalized_rules_json",
+              "displayName": "normalized_rules_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "agent_result_json",
+              "displayName": "agent_result_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "missing_seats_json",
+              "displayName": "missing_seats_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "assignment_plan_json",
+              "displayName": "assignment_plan_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "created_tariffs_json",
+              "displayName": "created_tariffs_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "last_status",
+              "displayName": "last_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "last_error",
+              "displayName": "last_error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "last_result_message",
+              "displayName": "last_result_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "base_url",
+              "displayName": "base_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "request_headers_json",
+              "displayName": "request_headers_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        656,
+        192
+      ],
+      "id": "0c606d9a-12de-4255-8ec6-7e19661aaf88",
+      "name": "Data Table — Save parsed session meta"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        496,
+        192
+      ],
+      "id": "931c7c58-cfab-48a6-bcc2-0955304b54ce",
+      "name": "Merge — Request + Session"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5.1",
+          "mode": "list",
+          "cachedResultName": "gpt-5.1"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        880,
+        704
+      ],
+      "id": "c9cb24f0-9aa2-48b8-b5bb-ef7a3f51876d",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "QqqunhrrRfxzCPt4",
+          "name": "OpenAi account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.parsed_request.base_url }}/event/v1/backoffice/sessions/{{ $json.parsed_request.session_id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "cookie",
+              "value": "={{ $json.parsed_request.headers.cookie }}"
+            },
+            {
+              "name": "x-csrf-token",
+              "value": "={{ $json.parsed_request.headers['x-csrf-token'] }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        224,
+        -112
+      ],
+      "id": "017c6113-89a1-4bba-86ac-5fc8c0e36397",
+      "name": "HTTP Request — Get Session Meta"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const session = $json;\n\nreturn {\n  json: {\n    session_meta: {\n      session_id: session.id ?? null,\n      event_id: session.event_id ?? null,\n      venue_id: session.venue_id ?? null,\n      hall_version_id: session.hall_version_id ?? null,\n      event: session.event ?? '',\n      venue: session.venue ?? '',\n      hall: session.hall ?? '',\n      timezone: session.timezone ?? 'Asia/Almaty'\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        432,
+        -112
+      ],
+      "id": "7bde38b6-56f3-4d4f-a84c-d328b5031176",
+      "name": "Code — Normalize session meta"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "29PsPhCi3QPd62pD",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/29PsPhCi3QPd62pD",
+          "cachedResultName": "(CONTENT) Tool Workflow — Get Session"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "session_id": "={{ $('Code — Build pipeline input').first().json.pipeline_input.runtime_context.session_id }}",
+            "chat_id": "={{ $('Code — Build pipeline input').first().json.chat_id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chat_id",
+              "displayName": "chat_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "session_id",
+              "displayName": "session_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        3328,
+        432
+      ],
+      "id": "b3964c54-5b1c-465c-9fd6-8f8b134b4867",
+      "name": "get_session"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "33b2Jm74Ns0YfEjh",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/33b2Jm74Ns0YfEjh",
+          "cachedResultName": "(CONTENT) Tool Workflow — Get Tariffs"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chat_id": "={{ $('Code — Build pipeline input').first().json.chat_id }}",
+            "session_id": "={{ $('Code — Build pipeline input').first().json.pipeline_input.runtime_context.session_id }}",
+            "page": 1,
+            "page_size": 100
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chat_id",
+              "displayName": "chat_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "session_id",
+              "displayName": "session_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "page",
+              "displayName": "page",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "page_size",
+              "displayName": "page_size",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        3456,
+        464
+      ],
+      "id": "10a6b23f-b2db-4e9d-ab52-4879d912bbf5",
+      "name": "get_tariffs"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "aYTOP2Vo7WVTW9GA",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/aYTOP2Vo7WVTW9GA",
+          "cachedResultName": "(CONTENT) Tool Workflow — Get Sectors"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "hall_version_id": "={{ $('Code — Build pipeline input').first().json.pipeline_input.runtime_context.hall_version_id }}",
+            "page": 1,
+            "page_size": 100,
+            "chat_id": "={{ $('Code — Build pipeline input').first().json.chat_id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chat_id",
+              "displayName": "chat_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "hall_version_id",
+              "displayName": "hall_version_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "page",
+              "displayName": "page",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "page_size",
+              "displayName": "page_size",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        3552,
+        736
+      ],
+      "id": "775e63ca-1760-41b1-bb6f-c7411917f93a",
+      "name": "get_sectors"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "1MnInlrIvwc7NbK8",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/1MnInlrIvwc7NbK8",
+          "cachedResultName": "(CONTENT) Tool Workflow — Get Sector Seats"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "with_tariffs": true,
+            "session_id": "={{ $('Code — Build pipeline input').first().json.pipeline_input.runtime_context.session_id }}",
+            "sector_id": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('sector_id', ``, 'number') }}",
+            "chat_id": "={{ $('Code — Build pipeline input').first().json.chat_id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chat_id",
+              "displayName": "chat_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "session_id",
+              "displayName": "session_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "sector_id",
+              "displayName": "sector_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "with_tariffs",
+              "displayName": "with_tariffs",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "boolean",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        3584,
+        416
+      ],
+      "id": "6910dd8c-9894-4602-842d-68ecb0dc2745",
+      "name": "get_sector_seats"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4.1",
+          "mode": "list",
+          "cachedResultName": "gpt-4.1"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        3168,
+        736
+      ],
+      "id": "58dcbb28-8d37-4f39-8ba0-2bbd4542b15e",
+      "name": "OpenAI Chat Model1",
+      "credentials": {
+        "openAiApi": {
+          "id": "QqqunhrrRfxzCPt4",
+          "name": "OpenAi account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "XapIY8yKOdf7cGcv",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/XapIY8yKOdf7cGcv",
+          "cachedResultName": "(CONTENT) Tool Workflow — Read Layout Attachment"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chat_id": "={{ $('Code — Build pipeline input').first().json.chat_id }}",
+            "file_id": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('file_id', \"{{ /*n8n-auto-generated-fromAI-override*/ $fromAI('file_id', `Telegram file_id из files_meta, если агент хочет выбрать конкретный файл`, 'string') }}\", 'string') }}",
+            "file_name": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('file_name', \"{{ /*n8n-auto-generated-fromAI-override*/ $fromAI('file_name', `Имя файла из files_meta, если file_id не указан`, 'string') }}\", 'string') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chat_id",
+              "displayName": "chat_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "file_id",
+              "displayName": "file_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "file_name",
+              "displayName": "file_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        3360,
+        736
+      ],
+      "id": "9ff61ca4-35c2-4f7e-ae3b-114b69aa7279",
+      "name": "read_layout_attachment"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "claude-opus-4-6",
+          "mode": "list",
+          "cachedResultName": "Claude Opus 4.6"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.3,
+      "position": [
+        3168,
+        400
+      ],
+      "id": "e6c67092-ec6f-4d74-97d9-09b7a8c441dd",
+      "name": "Anthropic Chat Model",
+      "credentials": {
+        "anthropicApi": {
+          "id": "1YYLKYy79DJ6u7Vt",
+          "name": "Anthropic account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const sessionRow = $('Data Table — Load session row').first().json;\nconst extractNode = $('Code — Extract cURL and layout text').first().json;\nconst current = $json || {};\nconst sessionMeta = current.session_meta || {};\n\nlet bufferFiles = [];\ntry {\n  bufferFiles = JSON.parse(sessionRow.buffer_files_json || '[]');\n} catch {\n  bufferFiles = [];\n}\n\nfunction pickNumber(...values) {\n  for (const v of values) {\n    if (v === null || v === undefined || v === '') continue;\n    const n = Number(v);\n    if (Number.isFinite(n)) return n;\n  }\n  return null;\n}\n\nconst runtime_context = {\n  session_id: pickNumber(sessionMeta.session_id, current.session_id, sessionRow.session_id),\n  event_id: pickNumber(sessionMeta.event_id, current.event_id, sessionRow.event_id),\n  venue_id: pickNumber(sessionMeta.venue_id, current.venue_id, sessionRow.venue_id),\n  hall_version_id: pickNumber(sessionMeta.hall_version_id, current.hall_version_id, sessionRow.hall_version_id),\n  timezone: sessionMeta.timezone || 'Asia/Almaty',\n  currency: 'KZT',\n  auth_source: 'session_row'\n};\n\nreturn {\n  json: {\n    chat_id: sessionRow.chat_id,\n    user_id: sessionRow.user_id,\n    session_key: sessionRow.session_key,\n    pipeline_input: {\n      user_text: extractNode.layout_text_combined || '',\n      files_meta: bufferFiles.map(f => ({\n        kind: f.kind || null,\n        file_id: f.file_id || null,\n        file_unique_id: f.file_unique_id || null,\n        file_name: f.file_name || null,\n        mime_type: f.mime_type || null,\n        file_size: f.file_size || null,\n        ts: f.ts || null,\n        message_id: f.message_id || null\n      })),\n      runtime_context\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        928,
+        192
+      ],
+      "id": "39ede3d7-da41-4c00-a33c-c605d48b38b2",
+      "name": "Code — Build pipeline input"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "===Раздели распоясовку по секторам.\nВерни только строгий JSON.\n\nINPUT:\n{{ JSON.stringify($json.pipeline_input) }}",
+        "options": {
+          "systemMessage": "Ты — агент предварительного анализа распоясовки по секторам.\n\nТебе доступны tools:\n- read_layout_attachment\n- get_sectors\n\nТвоя задача:\n1. понять правила из user_text и/или файлов;\n2. получить список реальных секторов из базы;\n3. сопоставить правила с секторами;\n4. вернуть массив sector_tasks, где каждый item относится только к одному сектору.\n\nВАЖНО:\n- Не получай seat_ids.\n- Не получай тарифы.\n- Не создавай payload для назначения мест.\n- Не выдумывай sector_id.\n- Если в тексте есть диапазоны рядов/мест, сохрани их как правила сектора.\n- Если файл есть, но user_text пустой, сначала попытайся читать файл.\n- Если сектор в тексте не удается однозначно сопоставить сектору в базе, верни stop.\n- Если правил недостаточно, верни need_clarification.\n\nНормализация:\n- \"10-15 ряд\" => rows_from=10, rows_to=15\n- \"1-5 места\" => seats_from=1, seats_to=5\n- Если места не указаны, значит нужны все места подходящих рядов.\n- Если цена одна, она считается standard price.\n- Если льготные цены указаны явно, верни их отдельно.\n\nФормат ответа:\n{\n  \"status\": \"ready | stop | need_clarification\",\n  \"summary\": {\n    \"rules_detected\": 0,\n    \"sectors_matched\": 0,\n    \"sectors_unmatched\": 0\n  },\n  \"sector_tasks\": [\n    {\n      \"sector_id\": 0,\n      \"sector_name\": \"\",\n      \"rules\": [\n        {\n          \"rule_id\": \"\",\n          \"rows_from\": null,\n          \"rows_to\": null,\n          \"rows_list\": [],\n          \"seats_from\": null,\n          \"seats_to\": null,\n          \"seats_list\": [],\n          \"prices\": {\n            \"standard\": null,\n            \"child\": null,\n            \"student\": null,\n            \"senior\": null\n          },\n          \"source_text\": \"\"\n        }\n      ]\n    }\n  ],\n  \"warnings\": [],\n  \"errors\": []\n}\n\nЕсли нужно прочитать вложение, вызывай tool read_layout_attachment со структурой:\n{\n  \"file_id\": \"Telegram file_id\",\n  \"file_name\": \"Имя файла с расширением\",\n  \"mime_type\": \"MIME type если известен\"\n}\n\nПредпочитай передавать file_id.\nНе передавай вложенные или строковые JSON-объекты, если это не требуется."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        1136,
+        192
+      ],
+      "id": "bf81a784-c951-45f6-8ddb-d59f52085837",
+      "name": "Sector Batch Analyzer"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "claude-opus-4-6",
+          "mode": "list",
+          "cachedResultName": "Claude Opus 4.6"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.3,
+      "position": [
+        880,
+        512
+      ],
+      "id": "0e915f59-ddca-45ae-bfff-9e995d03db84",
+      "name": "Anthropic Chat Model2",
+      "credentials": {
+        "anthropicApi": {
+          "id": "1YYLKYy79DJ6u7Vt",
+          "name": "Anthropic account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "aYTOP2Vo7WVTW9GA",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/aYTOP2Vo7WVTW9GA",
+          "cachedResultName": "(CONTENT) Tool Workflow — Get Sectors"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "hall_version_id": "={{ $('Code — Build pipeline input').first().json.pipeline_input.runtime_context.hall_version_id }}",
+            "page": 1,
+            "page_size": 100,
+            "chat_id": "={{ $('Code — Build pipeline input').first().json.chat_id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chat_id",
+              "displayName": "chat_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "hall_version_id",
+              "displayName": "hall_version_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "page",
+              "displayName": "page",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "page_size",
+              "displayName": "page_size",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        1088,
+        496
+      ],
+      "id": "a654de4a-e9a3-4ce3-b1ab-29c7a83c6aa7",
+      "name": "get_sectors1"
+    },
+    {
+      "parameters": {
+        "description": "Если нужно прочитать вложение, вызывай tool read_layout_attachment со структурой:\n{\n  \"file_id\": \"Telegram file_id\",\n  \"file_name\": \"Имя файла с расширением\",\n  \"mime_type\": \"MIME type если известен\"\n}\n\nПредпочитай передавать file_id.\nНе передавай вложенные или строковые JSON-объекты, если это не требуется.",
+        "workflowId": {
+          "__rl": true,
+          "value": "XapIY8yKOdf7cGcv",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/XapIY8yKOdf7cGcv",
+          "cachedResultName": "(CONTENT) Tool Workflow — Read Layout Attachment"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chat_id": "={{ $json.chat_id || $('Code — Build pipeline input').first().json.chat_id }}",
+            "input": "={{ $json.input }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chat_id",
+              "displayName": "chat_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "input",
+              "displayName": "input",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        1520,
+        624
+      ],
+      "id": "54ce887e-185b-4442-bbf0-c61fa8515c7b",
+      "name": "read_layout_attachment1"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const raw = $json.output || $json.text || $json.response || $json.content || '';\n\nfunction extractJson(text) {\n  if (typeof text !== 'string') return text;\n  const trimmed = text.trim();\n\n  if (trimmed.startsWith('{') && trimmed.endsWith('}')) {\n    return trimmed;\n  }\n\n  const match = trimmed.match(/```(?:json)?\\s*([\\s\\S]*?)\\s*```/i);\n  if (match) return match[1].trim();\n\n  return trimmed;\n}\n\nlet parsed = null;\nlet parse_error = '';\n\ntry {\n  const jsonText = extractJson(raw);\n  parsed = typeof jsonText === 'string' ? JSON.parse(jsonText) : jsonText;\n} catch (e) {\n  parse_error = String(e.message || e);\n}\n\nreturn {\n  json: {\n    raw_output: raw,\n    batch_json: parsed,\n    parse_error\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1632,
+        192
+      ],
+      "id": "dcad5769-8ea2-47f7-b0d6-bf3302ac8d3e",
+      "name": "Code — Parse sector batch JSON"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "20f684a4-70a9-42b4-baa9-baf9ad8a59af",
+              "leftValue": "={{ $json.parse_error }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1840,
+        192
+      ],
+      "id": "fa7ec9e3-7dd1-477b-a94c-e6d482d67a41",
+      "name": "IF — sector batch parsed?"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const batch = $json.batch_json || {};\nconst status = String(batch.status || '').trim();\n\nreturn {\n  json: {\n    ...$json,\n    batch_status: status,\n    batch_ready: status === 'ready'\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2080,
+        176
+      ],
+      "id": "c2c892e2-0677-4800-a759-d8e38015c380",
+      "name": "Code — Validate sector batch status"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "c404af12-a58f-4cb5-9f0f-5a679e24a607",
+              "leftValue": "={{ $json.batch_ready }}",
+              "rightValue": "ready",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        2288,
+        176
+      ],
+      "id": "19abb307-3c27-4bf2-ad8e-279d28d2f8ff",
+      "name": "IF — sector batch ready?"
+    },
+    {
+      "parameters": {
+        "jsCode": "const inputItems = $input.all();\nconst first = inputItems[0]?.json || {};\n\nconst batch = first.batch_json || {};\nconst sectorTasks = Array.isArray(batch.sector_tasks) ? batch.sector_tasks : [];\n\nconst pipelineRoot = $('Code — Build pipeline input').first().json || {};\n\nconst result = [];\n\nfor (let index = 0; index < sectorTasks.length; index++) {\n  const sectorTask = sectorTasks[index];\n\n  if (!sectorTask || typeof sectorTask !== 'object') continue;\n  if (!sectorTask.sector_id) continue;\n  if (!Array.isArray(sectorTask.rules) || sectorTask.rules.length === 0) continue;\n\n  result.push({\n    json: {\n      sector_task_index: index,\n      sector_task: sectorTask,\n      sector_batch_summary: batch.summary || {},\n      sector_batch_warnings: Array.isArray(batch.warnings) ? batch.warnings : [],\n      chat_id: pipelineRoot.chat_id || null,\n      user_id: pipelineRoot.user_id || null,\n      session_key: pipelineRoot.session_key || null,\n      pipeline_input: pipelineRoot.pipeline_input || {}\n    }\n  });\n}\n\nreturn result;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        160
+      ],
+      "id": "b8670c4a-b92f-40dc-b817-0019ceaaeb7c",
+      "name": "Code — Expand sector tasks"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Построй план распоясовки для одного сектора.\nВерни только строгий JSON.\n\nINPUT:\n{{ JSON.stringify({\n  sector_task: $json.sector_task,\n  runtime_context: $json.pipeline_input.runtime_context\n}) }}",
+        "options": {
+          "systemMessage": "Ты — агент планирования распоясовки для одного сектора.\n\nТебе доступны tools:\n- get_session\n- get_tariffs\n- get_sector_seats\n\nТы работаешь только с одним сектором.\n\nТвоя задача:\n1. получить места сектора;\n2. по rules определить целевые seat_ids;\n3. получить тарифы текущей сессии;\n4. найти подходящие существующие тарифы;\n5. подготовить список новых тарифов, если нужных нет;\n6. подготовить assignment_plan только для этого сектора.\n\nПравила:\n- Если в правиле указаны только ряды, брать все места этих рядов.\n- Если указаны ряды и места — ограничивать и по рядам, и по местам.\n- Не выдумывай seat_id и tariff_id.\n- Если seats не найдены для нужных рядов/мест — верни stop.\n- Если тариф с точно такими же prices уже есть в сессии, используй existing tariff_id.\n- Для нового тарифа подготовь create_payload полностью готовым для POST /event/v1/backoffice/tariffs.\n- По умолчанию name:\n  ru: Стандартный\n  kk: Стандартты\n  en: Standart\n- currency = KZT\n- type = by_seats\n- hall_version_id / event_id / venue_id / session_id бери из runtime_context или get_session\n- quota:\n  - если в правиле явно нужна квота или ты строишь payload по входному rule с quota — используй quota\n  - иначе ставь null\n- Если есть child/student/senior цены — передай type=price\n- Если цены для льгот не указаны — передай type=none\n\nФормат ответа:\n{\n  \"status\": \"ready | stop | need_clarification\",\n  \"sector_id\": 0,\n  \"sector_name\": \"\",\n  \"summary\": {\n    \"rules_detected\": 0,\n    \"matched_existing_tariffs\": 0,\n    \"tariffs_to_create\": 0,\n    \"total_target_seats\": 0,\n    \"missing_seats_count\": 0,\n    \"conflicts_count\": 0\n  },\n  \"tariffs\": {\n    \"matched\": [\n      {\n        \"price_key\": \"\",\n        \"tariff_id\": 0,\n        \"prices\": {}\n      }\n    ],\n    \"to_create\": [\n      {\n        \"price_key\": \"\",\n        \"prices\": {},\n        \"create_payload\": {}\n      }\n    ]\n  },\n  \"assignment_plan\": [\n    {\n      \"sector_id\": 0,\n      \"price_key\": \"\",\n      \"tariff_id\": null,\n      \"seat_ids\": []\n    }\n  ],\n  \"warnings\": [],\n  \"errors\": []\n}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        3312,
+        160
+      ],
+      "id": "fb65fb09-b205-4ca0-bc0b-ed9acdcf3f59",
+      "name": "Sector Planner"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const raw = $json.output || $json.text || $json.response || $json.content || '';\n\nfunction extractJson(text) {\n  if (typeof text !== 'string') return text;\n  const trimmed = text.trim();\n\n  if (trimmed.startsWith('{') && trimmed.endsWith('}')) {\n    return trimmed;\n  }\n\n  const match = trimmed.match(/```(?:json)?\\s*([\\s\\S]*?)\\s*```/i);\n  if (match) return match[1].trim();\n\n  return trimmed;\n}\n\nlet parsed = null;\nlet parse_error = '';\n\ntry {\n  const jsonText = extractJson(raw);\n  parsed = typeof jsonText === 'string' ? JSON.parse(jsonText) : jsonText;\n} catch (e) {\n  parse_error = String(e.message || e);\n}\n\nreturn {\n  json: {\n    raw_output: raw,\n    sector_plan_json: parsed,\n    parse_error,\n    sector_task: $('Code — Expand sector tasks').item.json.sector_task,\n    pipeline_input: $('Code — Expand sector tasks').item.json.pipeline_input,\n    chat_id: $('Code — Expand sector tasks').item.json.chat_id\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3808,
+        160
+      ],
+      "id": "b3ec0e25-3c23-4ea1-99b7-2dbac8d39f8a",
+      "name": "Code — Parse sector plan JSON"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "58b741c3-e959-459e-9ae8-5ae21e02b65a",
+              "leftValue": "={{ $json.parse_error }}",
+              "rightValue": "parsed",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        4048,
+        160
+      ],
+      "id": "4e1c83b6-3a20-4c3c-8b07-b8c377a3d6bb",
+      "name": "IF — sector plan parsed?"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const plan = $json.sector_plan_json || {};\nconst status = String(plan.status || '').trim();\n\nreturn {\n  json: {\n    ...$json,\n    sector_plan_status: status,\n    sector_plan_ready: status === 'ready'\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4400,
+        144
+      ],
+      "id": "9f5ce14a-3f45-49d7-9aa5-c3da8040dfc3",
+      "name": "Code — Validate sector plan status"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "cbceed57-add7-4506-a582-a17add8cbb1d",
+              "leftValue": "={{ $json.sector_plan_ready }}",
+              "rightValue": "ready",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        4656,
+        144
+      ],
+      "id": "94334b8d-7093-460a-a8cf-70de1ac6ba4e",
+      "name": "IF — sector plan ready?"
+    },
+    {
+      "parameters": {
+        "jsCode": "const inputItems = $input.all();\n\n// После Aggregate — Collect sector plans обычно приходит 1 item,\n// внутри которого лежит массив в json.data\nlet sourceItems = [];\n\nif (\n  inputItems.length === 1 &&\n  Array.isArray(inputItems[0]?.json?.data)\n) {\n  sourceItems = inputItems[0].json.data;\n} else {\n  // fallback, если aggregate отключат и прилетят обычные items\n  sourceItems = inputItems.map(i => i.json);\n}\n\nconst sectorPlans = sourceItems\n  .map(i => i?.sector_plan_json)\n  .filter(plan => plan && typeof plan === 'object');\n\nconst allMatched = [];\nconst allToCreate = [];\nconst allAssignments = [];\nconst warnings = [];\nconst errors = [];\n\nlet rules_detected = 0;\nlet matched_existing_tariffs = 0;\nlet total_target_seats = 0;\nlet missing_seats_count = 0;\nlet conflicts_count = 0;\n\nfor (const plan of sectorPlans) {\n  const summary = plan.summary || {};\n\n  rules_detected += Number(summary.rules_detected || 0);\n  matched_existing_tariffs += Number(summary.matched_existing_tariffs || 0);\n  total_target_seats += Number(summary.total_target_seats || 0);\n  missing_seats_count += Number(summary.missing_seats_count || 0);\n  conflicts_count += Number(summary.conflicts_count || 0);\n\n  if (Array.isArray(plan.tariffs?.matched)) {\n    allMatched.push(...plan.tariffs.matched);\n  }\n\n  if (Array.isArray(plan.tariffs?.to_create)) {\n    allToCreate.push(...plan.tariffs.to_create);\n  }\n\n  if (Array.isArray(plan.assignment_plan)) {\n    allAssignments.push(...plan.assignment_plan);\n  }\n\n  if (Array.isArray(plan.warnings)) {\n    warnings.push(...plan.warnings);\n  }\n\n  if (Array.isArray(plan.errors)) {\n    errors.push(...plan.errors);\n  }\n}\n\nfunction stableStringify(obj) {\n  if (Array.isArray(obj)) {\n    return `[${obj.map(stableStringify).join(',')}]`;\n  }\n  if (obj && typeof obj === 'object') {\n    return `{${Object.keys(obj)\n      .sort()\n      .map(k => `${JSON.stringify(k)}:${stableStringify(obj[k])}`)\n      .join(',')}}`;\n  }\n  return JSON.stringify(obj);\n}\n\nconst dedupedToCreateMap = new Map();\nfor (const t of allToCreate) {\n  const key = String(\n    t.price_key || stableStringify(t.prices || {})\n  ).trim();\n\n  if (key && !dedupedToCreateMap.has(key)) {\n    dedupedToCreateMap.set(key, t);\n  }\n}\n\nconst dedupedMatchedMap = new Map();\nfor (const t of allMatched) {\n  const key = String(\n    t.price_key || t.tariff_id || ''\n  ).trim();\n\n  if (key && !dedupedMatchedMap.has(key)) {\n    dedupedMatchedMap.set(key, t);\n  }\n}\n\nconst pipelineRoot = $('Code — Build pipeline input').first().json || {};\n\nreturn [\n  {\n    json: {\n      global_plan_json: {\n        status: errors.length ? 'stop' : 'ready',\n        summary: {\n          rules_detected,\n          matched_existing_tariffs,\n          tariffs_to_create: dedupedToCreateMap.size,\n          total_target_seats,\n          missing_seats_count,\n          conflicts_count\n        },\n        tariffs: {\n          matched: Array.from(dedupedMatchedMap.values()),\n          to_create: Array.from(dedupedToCreateMap.values())\n        },\n        assignment_plan: allAssignments,\n        sector_plans: sectorPlans,\n        warnings,\n        errors\n      },\n      chat_id: pipelineRoot.chat_id || null,\n      pipeline_input: pipelineRoot.pipeline_input || {}\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5088,
+        128
+      ],
+      "id": "ff4e2e3c-772c-4edd-9445-8bf93ce778d1",
+      "name": "Code — Merge sector plans"
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        4896,
+        128
+      ],
+      "id": "cac2bfcf-2f27-4831-8c78-0136230a2d30",
+      "name": "Aggregate — Collect sector plans"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "e8Jwcqo1X0ljSs0D",
+          "mode": "list",
+          "cachedResultName": "(CONTENT) Internal bot sessions",
+          "cachedResultUrl": "/projects/UAYN037wYKkskwgH/datatables/e8Jwcqo1X0ljSs0D"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chat_id",
+              "keyValue": "={{ $('Code — Build pipeline input').first().json.chat_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "locked": false,
+            "last_status": "success",
+            "last_result_message": "Распоясовка успешно применена",
+            "updated_at": "={{ new Date().toISOString() }}",
+            "created_tariffs_json": "={{ JSON.stringify($('Code — Build final result').first().json.final_result.created_tariffs || []) }}",
+            "assignment_plan_json": "={{ JSON.stringify($('Code — Build tariff map').first().json.global_plan_json.assignment_plan || []) }}",
+            "agent_result_json": "={{ JSON.stringify($('Code — Build tariff map').first().json.global_plan_json || {}) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chat_id",
+              "displayName": "chat_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "user_id",
+              "displayName": "user_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "session_key",
+              "displayName": "session_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "mode",
+              "displayName": "mode",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "buffer_texts_json",
+              "displayName": "buffer_texts_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "buffer_files_json",
+              "displayName": "buffer_files_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "root_message_id",
+              "displayName": "root_message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "last_callback_data",
+              "displayName": "last_callback_data",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "started_at",
+              "displayName": "started_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "lock_reason",
+              "displayName": "lock_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "locked",
+              "displayName": "locked",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "session_curl",
+              "displayName": "session_curl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "session_id",
+              "displayName": "session_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "hall_version_id",
+              "displayName": "hall_version_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "event_id",
+              "displayName": "event_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "venue_id",
+              "displayName": "venue_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "normalized_rules_json",
+              "displayName": "normalized_rules_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "agent_result_json",
+              "displayName": "agent_result_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "missing_seats_json",
+              "displayName": "missing_seats_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "assignment_plan_json",
+              "displayName": "assignment_plan_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "created_tariffs_json",
+              "displayName": "created_tariffs_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "last_status",
+              "displayName": "last_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "last_error",
+              "displayName": "last_error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "last_result_message",
+              "displayName": "last_result_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "base_url",
+              "displayName": "base_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "request_headers_json",
+              "displayName": "request_headers_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        8864,
+        -64
+      ],
+      "id": "d99e439f-45f6-408e-a2c5-4b49439a9058",
+      "name": "Data Table — Save success result"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Code — Build pipeline input').first().json.chat_id }}",
+        "text": "=Распоясовка применена успешно.\nСоздано тарифов: {{ ($('Code — Build final result').first().json.final_result.created_tariffs || []).length }}\nНазначений выполнено: {{ ($('Code — Build final result').first().json.final_result.assignments || []).length }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        9072,
+        -64
+      ],
+      "id": "4431853e-e97f-48dd-a1f4-132dac7ecd0c",
+      "name": "Telegram — Send success",
+      "webhookId": "621e73ad-bf6c-4a36-b2f0-57603abb799a",
+      "credentials": {
+        "telegramApi": {
+          "id": "1gnXsvABlTJfiE8n",
+          "name": "Content Internal Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "9c39b0f3-25b9-4301-94f7-75cd3ed52291",
+              "leftValue": "={{ $json.global_plan_json.status }}",
+              "rightValue": "ready",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        5296,
+        128
+      ],
+      "id": "33ce1ba4-c152-4874-b8f9-127a94973b80",
+      "name": "IF — global plan ready?"
+    },
+    {
+      "parameters": {
+        "jsCode": "const inputItems = $input.all();\nconst first = inputItems[0]?.json || {};\n\nconst globalPlan = first.global_plan_json || {};\nconst toCreate = Array.isArray(globalPlan.tariffs?.to_create)\n  ? globalPlan.tariffs.to_create\n  : [];\n\nif (toCreate.length === 0) {\n  return [\n    {\n      json: {\n        no_tariffs_to_create: true,\n        tariffs_to_create_count: 0,\n        chat_id: first.chat_id || null,\n        pipeline_input: first.pipeline_input || {},\n        global_plan_json: globalPlan\n      }\n    }\n  ];\n}\n\nconst result = [];\n\nfor (let index = 0; index < toCreate.length; index++) {\n  const item = toCreate[index];\n  if (!item || typeof item !== 'object') continue;\n\n  result.push({\n    json: {\n      no_tariffs_to_create: false,\n      tariffs_to_create_count: toCreate.length,\n      tariff_create_index: index,\n      price_key: item.price_key || '',\n      prices: item.prices || {},\n      create_payload: item.create_payload || {},\n      chat_id: first.chat_id || null,\n      pipeline_input: first.pipeline_input || {},\n      global_plan_json: globalPlan\n    }\n  });\n}\n\nreturn result;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5504,
+        32
+      ],
+      "id": "b00c779c-cfc8-4bca-8829-76645b08856c",
+      "name": "Code — Expand tariffs to create"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "e8Jwcqo1X0ljSs0D",
+          "mode": "list",
+          "cachedResultName": "(CONTENT) Internal bot sessions",
+          "cachedResultUrl": "/projects/UAYN037wYKkskwgH/datatables/e8Jwcqo1X0ljSs0D"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chat_id",
+              "keyValue": "={{ $json.chat_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "locked": false,
+            "last_status": "error",
+            "last_error": "={{ JSON.stringify($('Code — Build final result').first().json.final_result.errors || ['Ошибка применения распоясовки']) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chat_id",
+              "displayName": "chat_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "user_id",
+              "displayName": "user_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "session_key",
+              "displayName": "session_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "mode",
+              "displayName": "mode",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "buffer_texts_json",
+              "displayName": "buffer_texts_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "buffer_files_json",
+              "displayName": "buffer_files_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "root_message_id",
+              "displayName": "root_message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "last_callback_data",
+              "displayName": "last_callback_data",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "started_at",
+              "displayName": "started_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "lock_reason",
+              "displayName": "lock_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "locked",
+              "displayName": "locked",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "session_curl",
+              "displayName": "session_curl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "session_id",
+              "displayName": "session_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "hall_version_id",
+              "displayName": "hall_version_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "event_id",
+              "displayName": "event_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "venue_id",
+              "displayName": "venue_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "normalized_rules_json",
+              "displayName": "normalized_rules_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "agent_result_json",
+              "displayName": "agent_result_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "missing_seats_json",
+              "displayName": "missing_seats_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "assignment_plan_json",
+              "displayName": "assignment_plan_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "created_tariffs_json",
+              "displayName": "created_tariffs_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "last_status",
+              "displayName": "last_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "last_error",
+              "displayName": "last_error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "last_result_message",
+              "displayName": "last_result_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "base_url",
+              "displayName": "base_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "request_headers_json",
+              "displayName": "request_headers_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        5504,
+        224
+      ],
+      "id": "64062c89-7ced-43ea-b715-67e1140ff3b1",
+      "name": "Data Table — Save error result"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "865fa339-d50a-49da-9238-c2c6975ae0e3",
+              "leftValue": "={{ $json.no_tariffs_to_create }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        6048,
+        32
+      ],
+      "id": "8736db4b-44dd-4294-b991-852686fb746b",
+      "name": "IF — tariffs to create exists?"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "IMq588FwPJ78Wgau",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/IMq588FwPJ78Wgau",
+          "cachedResultName": "(CONTENT) Tool Workflow — Create Tariff"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chat_id": "={{ $json.chat_id }}",
+            "payload": "={{ $json.payload }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chat_id",
+              "displayName": "chat_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "object"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        6432,
+        -64
+      ],
+      "id": "7d5374c7-5064-446b-963a-829d779c09eb",
+      "name": "Create Tariff — Per item"
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        6640,
+        -64
+      ],
+      "id": "76bf3b4f-84c2-4f07-9069-c2073605489d",
+      "name": "Aggregate — Collect created tariffs"
+    },
+    {
+      "parameters": {
+        "jsCode": "const root = $('Code — Merge sector plans').first().json;\nconst globalPlan = root.global_plan_json || {};\n\nconst matched = Array.isArray(globalPlan.tariffs?.matched)\n  ? globalPlan.tariffs.matched\n  : [];\n\nlet createdItems = [];\ntry {\n  createdItems = $input.all().map(i => i.json).filter(Boolean);\n} catch {\n  createdItems = [];\n}\n\nconst tariffMap = {};\n\n// Сначала уже существующие тарифы\nfor (const item of matched) {\n  const priceKey = String(item.price_key || '').trim();\n  const tariffId = Number(item.tariff_id || 0);\n  if (priceKey && Number.isFinite(tariffId) && tariffId > 0) {\n    tariffMap[priceKey] = tariffId;\n  }\n}\n\n// Потом вновь созданные — они имеют приоритет, если ключ совпал\nfor (const item of createdItems) {\n  const priceKey = String(item.price_key || item.request_payload?.price_key || '').trim();\n  const tariffId = Number(item.created_tariff_id || 0);\n\n  if (priceKey && Number.isFinite(tariffId) && tariffId > 0) {\n    tariffMap[priceKey] = tariffId;\n  }\n}\n\nreturn [{\n  json: {\n    chat_id: root.chat_id,\n    pipeline_input: root.pipeline_input,\n    global_plan_json: globalPlan,\n    tariff_map: tariffMap,\n    created_tariffs: createdItems\n      .filter(i => Number(i.created_tariff_id || 0) > 0)\n      .map(i => ({\n        price_key: i.price_key || i.request_payload?.price_key || '',\n        tariff_id: Number(i.created_tariff_id),\n        response_raw: i.response_raw || null\n      }))\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6800,
+        48
+      ],
+      "id": "e107d912-c04f-4d96-9354-460b2487bcf8",
+      "name": "Code — Build tariff map"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "return {\n  json: {\n    chat_id: $json.chat_id,\n    price_key: $json.price_key,\n    payload: $json.create_payload\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6224,
+        -64
+      ],
+      "id": "fa2fb4ae-29d2-4d10-a0b5-6347c7d6db39",
+      "name": "Code — Prepare create tariff input"
+    },
+    {
+      "parameters": {
+        "jsCode": "const inputItems = $input.all();\nconst first = inputItems[0]?.json || {};\n\nconst globalPlan = first.global_plan_json || {};\nconst assignments = Array.isArray(globalPlan.assignment_plan)\n  ? globalPlan.assignment_plan\n  : [];\n\nconst result = [];\n\nfor (let index = 0; index < assignments.length; index++) {\n  const assignment = assignments[index];\n\n  if (!assignment || typeof assignment !== 'object') continue;\n\n  result.push({\n    json: {\n      assignment_index: index,\n      sector_id: assignment.sector_id || null,\n      price_key: assignment.price_key || '',\n      tariff_id: assignment.tariff_id ?? null,\n      seat_ids: Array.isArray(assignment.seat_ids) ? assignment.seat_ids : [],\n      tariff_map: first.tariff_map || {},\n      chat_id: first.chat_id || null,\n      pipeline_input: first.pipeline_input || {},\n      created_tariffs: Array.isArray(first.created_tariffs) ? first.created_tariffs : [],\n      global_plan_json: globalPlan\n    }\n  });\n}\n\nif (result.length === 0) {\n  return [\n    {\n      json: {\n        no_assignments: true,\n        assignment_count: 0,\n        tariff_map: first.tariff_map || {},\n        chat_id: first.chat_id || null,\n        pipeline_input: first.pipeline_input || {},\n        created_tariffs: Array.isArray(first.created_tariffs) ? first.created_tariffs : [],\n        global_plan_json: globalPlan\n      }\n    }\n  ];\n}\n\nreturn result;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7008,
+        48
+      ],
+      "id": "0b391401-a7ab-400d-be09-f86750306695",
+      "name": "Code — Expand assignments"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const item = $json;\nconst tariffMap = item.tariff_map || {};\n\nlet tariffId = item.tariff_id;\nif ((!tariffId || Number(tariffId) <= 0) && item.price_key) {\n  tariffId = tariffMap[item.price_key] || null;\n}\n\nreturn {\n  json: {\n    ...item,\n    tariff_id_resolved: tariffId ? Number(tariffId) : null\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7216,
+        48
+      ],
+      "id": "97abf058-a9ec-4e52-ac03-22af9c3a6a73",
+      "name": "Code — Resolve tariff ids"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "9c3ca20f-bb9b-4d1e-85b0-6480573789b8",
+              "leftValue": "={{ $json.tariff_id_resolved }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "d6259a1a-8a35-4756-84ba-9f3f54008747",
+              "leftValue": "={{ $json.seat_ids.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        7424,
+        48
+      ],
+      "id": "d05ebda3-1070-42e9-9b0b-c44ee7fec004",
+      "name": "IF — assignment valid?"
+    },
+    {
+      "parameters": {
+        "jsCode": "const inputItems = $input.all();\nconst chunkSize = 300;\n\nconst result = [];\n\nfor (const item of inputItems) {\n  const data = item.json || {};\n  const seatIds = Array.isArray(data.seat_ids) ? data.seat_ids : [];\n\n  // если seat_ids пустой — такой item пропускаем\n  if (seatIds.length === 0) {\n    continue;\n  }\n\n  const chunks = [];\n  for (let i = 0; i < seatIds.length; i += chunkSize) {\n    chunks.push(seatIds.slice(i, i + chunkSize));\n  }\n\n  for (let index = 0; index < chunks.length; index++) {\n    result.push({\n      json: {\n        ...data,\n        seat_ids_chunk: chunks[index],\n        chunk_index: index,\n        chunk_total: chunks.length\n      }\n    });\n  }\n}\n\n// если вдруг вообще ничего не получилось, вернем служебный item\nif (result.length === 0) {\n  return [\n    {\n      json: {\n        no_chunks: true\n      }\n    }\n  ];\n}\n\nreturn result;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7632,
+        -48
+      ],
+      "id": "1c0d6d8f-88d6-4883-be6d-e2bb532b09b8",
+      "name": "Code — Chunk seat ids"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "Tmpw8X1qC8ggW8i8",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/Tmpw8X1qC8ggW8i8",
+          "cachedResultName": "(CONENT) Tool Workflow — Assign Tariff To Seats"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "session_id": "={{ $json.pipeline_input.runtime_context.session_id }}",
+            "tariff_id": "={{ $json.tariff_id_resolved }}",
+            "chat_id": "={{ $json.chat_id }}",
+            "seat_ids": "={{ $json.seat_ids_chunk }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chat_id",
+              "displayName": "chat_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "session_id",
+              "displayName": "session_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            },
+            {
+              "id": "tariff_id",
+              "displayName": "tariff_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            },
+            {
+              "id": "seat_ids",
+              "displayName": "seat_ids",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "array"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        7840,
+        -48
+      ],
+      "id": "bb7beb81-cc36-4805-8a42-b26e49783964",
+      "name": "Assign Tariff To Seats — Per chunk"
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        8048,
+        -48
+      ],
+      "id": "f75e2a75-850d-4536-a93d-eaa9cdb3dc28",
+      "name": "Aggregate — Collect assignment results"
+    },
+    {
+      "parameters": {
+        "jsCode": "const root = $('Code — Build tariff map').first().json;\nconst assignmentResults = $input.all().map(i => i.json).filter(Boolean);\n\nconst failedAssignments = assignmentResults.filter(r => r.ok === false);\nconst successfulAssignments = assignmentResults.filter(r => r.ok !== false);\n\nconst finalStatus = failedAssignments.length === 0 ? 'applied' : 'error';\n\nreturn [{\n  json: {\n    final_result: {\n      status: finalStatus,\n      created_tariffs: root.created_tariffs || [],\n      assignments: successfulAssignments.map(r => ({\n        assigned_count: r.assigned_count || 0,\n        request_payload: r.request_payload || null\n      })),\n      errors: failedAssignments.flatMap(r => r.errors || []),\n      warnings: []\n    },\n    chat_id: root.chat_id,\n    global_plan_json: root.global_plan_json,\n    pipeline_input: root.pipeline_input\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8256,
+        -48
+      ],
+      "id": "c8ea2560-056c-440d-9804-2c084c45083f",
+      "name": "Code — Build final result"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "6c140875-d914-46df-b05b-89d31cad8826",
+              "leftValue": "={{ $json.final_result.status }}",
+              "rightValue": "applied",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        8464,
+        -48
+      ],
+      "id": "21d4ef51-e89f-41b3-8032-01d3b350e217",
+      "name": "IF — final success?"
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $json || {};\n\nlet parsedInput = {};\nif (raw.input && typeof raw.input === 'string') {\n  try {\n    parsedInput = JSON.parse(raw.input);\n  } catch {\n    parsedInput = {};\n  }\n}\n\nconst file_id =\n  raw.file_id ??\n  parsedInput.file_id ??\n  null;\n\nconst file_name =\n  raw.file_name ??\n  parsedInput.file_name ??\n  null;\n\nconst mime_type =\n  raw.mime_type ??\n  parsedInput.mime_type ??\n  null;\n\nconst chat_id =\n  raw.chat_id ??\n  parsedInput.chat_id ??\n  null;\n\nreturn [\n  {\n    json: {\n      ...raw,\n      normalized_tool_input: {\n        chat_id,\n        file_id,\n        file_name,\n        mime_type\n      },\n      chat_id,\n      file_id,\n      file_name,\n      mime_type\n    }\n  }\n];"
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolCode",
+      "typeVersion": 1.3,
+      "position": [
+        1648,
+        592
+      ],
+      "id": "88ccfc61-f162-47bd-a87c-5c1881c955c9",
+      "name": "Code — Normalize tool input"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Data Table — Load session row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data Table — Load session row": {
+      "main": [
+        [
+          {
+            "node": "Code — Parse buffers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Parse buffers": {
+      "main": [
+        [
+          {
+            "node": "Code — Extract cURL and layout text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Extract cURL and layout text": {
+      "main": [
+        [
+          {
+            "node": "IF — session curl found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF — session curl found?": {
+      "main": [
+        [
+          {
+            "node": "Code — Parse cURL",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Data Table — Save no cURL error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data Table — Save no cURL error": {
+      "main": [
+        [
+          {
+            "node": "Telegram — Send no cURL error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Parse cURL": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request — Get Session Meta",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge — Request + Session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge — Request + Session": {
+      "main": [
+        [
+          {
+            "node": "Data Table — Save parsed session meta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        []
+      ]
+    },
+    "HTTP Request — Get Session Meta": {
+      "main": [
+        [
+          {
+            "node": "Code — Normalize session meta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Normalize session meta": {
+      "main": [
+        [
+          {
+            "node": "Merge — Request + Session",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Data Table — Save parsed session meta": {
+      "main": [
+        [
+          {
+            "node": "Code — Build pipeline input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_session": {
+      "ai_tool": [
+        [
+          {
+            "node": "Sector Planner",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_tariffs": {
+      "ai_tool": [
+        [
+          {
+            "node": "Sector Planner",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_sectors": {
+      "ai_tool": [
+        []
+      ]
+    },
+    "get_sector_seats": {
+      "ai_tool": [
+        [
+          {
+            "node": "Sector Planner",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model1": {
+      "ai_languageModel": [
+        []
+      ]
+    },
+    "read_layout_attachment": {
+      "ai_tool": [
+        []
+      ]
+    },
+    "Anthropic Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Sector Planner",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Build pipeline input": {
+      "main": [
+        [
+          {
+            "node": "Sector Batch Analyzer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sector Batch Analyzer": {
+      "main": [
+        [
+          {
+            "node": "Code — Parse sector batch JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anthropic Chat Model2": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Sector Batch Analyzer",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_sectors1": {
+      "ai_tool": [
+        [
+          {
+            "node": "Sector Batch Analyzer",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "read_layout_attachment1": {
+      "ai_tool": [
+        [
+          {
+            "node": "Sector Batch Analyzer",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Parse sector batch JSON": {
+      "main": [
+        [
+          {
+            "node": "IF — sector batch parsed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF — sector batch parsed?": {
+      "main": [
+        [
+          {
+            "node": "Code — Validate sector batch status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Validate sector batch status": {
+      "main": [
+        [
+          {
+            "node": "IF — sector batch ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF — sector batch ready?": {
+      "main": [
+        [
+          {
+            "node": "Code — Expand sector tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Expand sector tasks": {
+      "main": [
+        [
+          {
+            "node": "Sector Planner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sector Planner": {
+      "main": [
+        [
+          {
+            "node": "Code — Parse sector plan JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Parse sector plan JSON": {
+      "main": [
+        [
+          {
+            "node": "IF — sector plan parsed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF — sector plan parsed?": {
+      "main": [
+        [
+          {
+            "node": "Code — Validate sector plan status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Validate sector plan status": {
+      "main": [
+        [
+          {
+            "node": "IF — sector plan ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF — sector plan ready?": {
+      "main": [
+        [
+          {
+            "node": "Aggregate — Collect sector plans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Merge sector plans": {
+      "main": [
+        [
+          {
+            "node": "IF — global plan ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate — Collect sector plans": {
+      "main": [
+        [
+          {
+            "node": "Code — Merge sector plans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data Table — Save success result": {
+      "main": [
+        [
+          {
+            "node": "Telegram — Send success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF — global plan ready?": {
+      "main": [
+        [
+          {
+            "node": "Code — Expand tariffs to create",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Data Table — Save error result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Expand tariffs to create": {
+      "main": [
+        [
+          {
+            "node": "IF — tariffs to create exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF — tariffs to create exists?": {
+      "main": [
+        [
+          {
+            "node": "Code — Prepare create tariff input",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code — Build tariff map",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Tariff — Per item": {
+      "main": [
+        [
+          {
+            "node": "Aggregate — Collect created tariffs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate — Collect created tariffs": {
+      "main": [
+        [
+          {
+            "node": "Code — Build tariff map",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Prepare create tariff input": {
+      "main": [
+        [
+          {
+            "node": "Create Tariff — Per item",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Build tariff map": {
+      "main": [
+        [
+          {
+            "node": "Code — Expand assignments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Expand assignments": {
+      "main": [
+        [
+          {
+            "node": "Code — Resolve tariff ids",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Resolve tariff ids": {
+      "main": [
+        [
+          {
+            "node": "IF — assignment valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF — assignment valid?": {
+      "main": [
+        [
+          {
+            "node": "Code — Chunk seat ids",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Chunk seat ids": {
+      "main": [
+        [
+          {
+            "node": "Assign Tariff To Seats — Per chunk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assign Tariff To Seats — Per chunk": {
+      "main": [
+        [
+          {
+            "node": "Aggregate — Collect assignment results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate — Collect assignment results": {
+      "main": [
+        [
+          {
+            "node": "Code — Build final result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Build final result": {
+      "main": [
+        [
+          {
+            "node": "IF — final success?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF — final success?": {
+      "main": [
+        [
+          {
+            "node": "Data Table — Save success result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Normalize tool input": {
+      "ai_tool": [
+        [
+          {
+            "node": "Sector Batch Analyzer",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "f3ef7c31-4bc7-48d5-9144-e3d95ea888e9",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "c9e37b908d6affb931cb8cbbbcbd520f8fd093425b7385cbc99482343d341a9e"
+  },
+  "id": "5ONOyr9P4jdzBDwh",
+  "tags": [
+    {
+      "updatedAt": "2025-12-22T04:24:44.131Z",
+      "createdAt": "2025-12-22T04:24:44.131Z",
+      "id": "DfDVYaJxjLfktfvS",
+      "name": "CONTENT"
+    }
+  ]
+}

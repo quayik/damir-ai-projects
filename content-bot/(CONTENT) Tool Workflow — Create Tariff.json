@@ -1,0 +1,273 @@
+{
+  "name": "(CONTENT) Tool Workflow — Create Tariff",
+  "nodes": [
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "e8Jwcqo1X0ljSs0D",
+          "mode": "list",
+          "cachedResultName": "(CONTENT) Internal bot sessions",
+          "cachedResultUrl": "/projects/UAYN037wYKkskwgH/datatables/e8Jwcqo1X0ljSs0D"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chat_id",
+              "keyValue": "={{ $('Execute Workflow Trigger').first().json.chat_id }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        192,
+        0
+      ],
+      "id": "cd0f9a4d-d9ae-4e70-ace8-0df5ed9642b0",
+      "name": "Data Table — Load session auth"
+    },
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "chat_id"
+            },
+            {
+              "name": "payload",
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "4490ef6d-a00d-4ea2-bce7-270d8889389c",
+      "name": "Execute Workflow Trigger"
+    },
+    {
+      "parameters": {
+        "jsCode": "const row = $json;\nconst input = $('Execute Workflow Trigger').first().json || {};\n\nlet headers = {};\ntry {\n  headers = JSON.parse(row.request_headers_json || '{}');\n} catch {\n  headers = {};\n}\n\nconst payloadIn = input.payload || {};\n\nconst payload = {\n  name: payloadIn.name || {\n    ru: 'Стандартный',\n    kk: 'Стандартты',\n    en: 'Standart',\n  },\n  event_id: payloadIn.event_id ?? (row.event_id ? Number(row.event_id) : null),\n  venue_id: payloadIn.venue_id ?? (row.venue_id ? Number(row.venue_id) : null),\n  type: payloadIn.type || 'by_seats',\n  session_id: payloadIn.session_id ?? (row.session_id ? Number(row.session_id) : null),\n  currency: payloadIn.currency || 'KZT',\n  quota: payloadIn.quota ?? null,\n  hall_version_id: payloadIn.hall_version_id ?? (row.hall_version_id ? Number(row.hall_version_id) : null),\n  prices: payloadIn.prices || {},\n  comment: payloadIn.comment ?? ''\n};\n\nreturn [{\n  json: {\n    chat_id: input.chat_id || row.chat_id,\n    base_url: row.base_url || '',\n    headers,\n    payload\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        400,
+        0
+      ],
+      "id": "d0d4da64-755b-4d45-82be-9edb7cbc69b8",
+      "name": "Code — Parse auth + input"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $json;\nconst payload = input.payload || {};\nconst prices = payload.prices || {};\n\nconst errors = [];\nconst warnings = [];\n\nfunction normalizePriceBlock(block, label) {\n  if (!block || typeof block !== 'object') {\n    return { type: 'none' };\n  }\n\n  const type = String(block.type || '').trim();\n\n  if (type === 'none') {\n    return { type: 'none' };\n  }\n\n  if (type === 'price') {\n    const price = Number(block.price);\n    if (!Number.isFinite(price) || price < 0) {\n      errors.push(`Некорректная цена для ${label}`);\n      return { type: 'none' };\n    }\n    return { type: 'price', price };\n  }\n\n  if ('price' in block && block.price !== null && block.price !== '') {\n    const price = Number(block.price);\n    if (!Number.isFinite(price) || price < 0) {\n      errors.push(`Некорректная цена для ${label}`);\n      return { type: 'none' };\n    }\n    warnings.push(`У ${label} не был указан type=price, исправлено автоматически`);\n    return { type: 'price', price };\n  }\n\n  return { type: 'none' };\n}\n\nconst normalizedPrices = {\n  child: normalizePriceBlock(prices.child, 'child'),\n  senior: normalizePriceBlock(prices.senior, 'senior'),\n  standard: normalizePriceBlock(prices.standard, 'standard'),\n  student: normalizePriceBlock(prices.student, 'student'),\n};\n\nconst hasAnyActivePrice = Object.values(normalizedPrices).some(\n  p => p && p.type === 'price'\n);\n\nif (!input.base_url) errors.push('Не найден base_url');\nif (!input.headers || !input.headers.cookie) errors.push('Не найден cookie в auth context');\nif (!input.headers || !input.headers['x-csrf-token']) {\n  warnings.push('x-csrf-token отсутствует');\n}\n\nif (!payload.session_id) errors.push('Не найден session_id');\nif (!payload.event_id) errors.push('Не найден event_id');\nif (!payload.venue_id) errors.push('Не найден venue_id');\nif (!payload.hall_version_id) errors.push('Не найден hall_version_id');\n\nconst allowedTypes = ['by_seats', 'admission_ticket'];\nif (!allowedTypes.includes(payload.type)) {\n  errors.push(`Неподдерживаемый type: ${payload.type}`);\n}\n\nif (payload.type === 'admission_ticket') {\n  const quota = Number(payload.quota);\n  if (!Number.isFinite(quota) || quota <= 0) {\n    errors.push('Для admission_ticket quota должна быть числом > 0');\n  }\n}\n\nif (!hasAnyActivePrice) {\n  errors.push('В тарифе должна быть хотя бы одна цена с type=price');\n}\n\nconst name = payload.name || {};\nif (!name.ru || !name.kk || !name.en) {\n  warnings.push('Поля name.ru/name.kk/name.en должны быть заполнены полностью');\n}\n\nreturn [{\n  json: {\n    ...input,\n    payload: {\n      ...payload,\n      prices: normalizedPrices\n    },\n    validation: {\n      is_valid: errors.length === 0,\n      errors,\n      warnings\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        0
+      ],
+      "id": "6455b573-8515-4029-8cf2-ca5e36f24342",
+      "name": "Code — Validate create payload"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "1be14548-3425-4a59-a694-41e987636578",
+              "leftValue": "={{ $json.validation.is_valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        848,
+        0
+      ],
+      "id": "db3fe3e2-f2e3-447a-94d0-fd41b9397ae2",
+      "name": "IF — Payload valid?"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{\n  json: {\n    create_success: false,\n    created_tariff_id: null,\n    validation_error: true,\n    errors: $json.validation?.errors || [],\n    warnings: $json.validation?.warnings || [],\n    request_payload: $json.payload || null\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        112
+      ],
+      "id": "e1387d0c-f29b-4700-85e6-4c77e0456a53",
+      "name": "Code — Return validation error"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.base_url }}/event/v1/backoffice/tariffs",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "cookie",
+              "value": "={{ $json.headers.cookie }}"
+            },
+            {
+              "name": "x-csrf-token",
+              "value": "={{ $json.headers['x-csrf-token'] }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.payload }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1056,
+        -96
+      ],
+      "id": "e3e47dd9-2bb6-4336-92b0-7122f72237d4",
+      "name": "HTTP Request — Create Tariff1",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const resp = $json;\nconst req = $('Code — Validate create payload').first().json;\n\nconst createdId = resp && resp.id ? Number(resp.id) : null;\nconst createSuccess = !!createdId;\n\nreturn [{\n  json: {\n    create_success: createSuccess,\n    created_tariff_id: createdId,\n    warnings: req.validation?.warnings || [],\n    errors: createSuccess\n      ? []\n      : [resp?.message || resp?.error || 'Не удалось создать тариф'],\n    request_payload: req.payload || null,\n    response_raw: resp\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1264,
+        -96
+      ],
+      "id": "a81a0e05-d753-411f-aecf-c1bfdb114f1b",
+      "name": "Code — Normalize create tariff result"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Data Table — Load session auth": {
+      "main": [
+        [
+          {
+            "node": "Code — Parse auth + input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Data Table — Load session auth",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Parse auth + input": {
+      "main": [
+        [
+          {
+            "node": "Code — Validate create payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Validate create payload": {
+      "main": [
+        [
+          {
+            "node": "IF — Payload valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF — Payload valid?": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request — Create Tariff1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code — Return validation error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request — Create Tariff1": {
+      "main": [
+        [
+          {
+            "node": "Code — Normalize create tariff result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "03ca2911-eba8-4113-aa02-0a51d66e78da",
+  "meta": {
+    "instanceId": "c9e37b908d6affb931cb8cbbbcbd520f8fd093425b7385cbc99482343d341a9e"
+  },
+  "id": "IMq588FwPJ78Wgau",
+  "tags": [
+    {
+      "updatedAt": "2025-12-22T04:24:44.131Z",
+      "createdAt": "2025-12-22T04:24:44.131Z",
+      "id": "DfDVYaJxjLfktfvS",
+      "name": "CONTENT"
+    }
+  ]
+}

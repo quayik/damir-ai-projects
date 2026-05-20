@@ -1,0 +1,189 @@
+{
+  "name": "(CONTENT) Tool Workflow — Get Sectors",
+  "nodes": [
+    {
+      "parameters": {
+        "url": "={{ $json.base_url }}/event/v1/backoffice/sectors?hall_version_id={{ $json.hall_version_id }}&page={{ $json.page }}&page_size={{ $json.page_size }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "cookie",
+              "value": "={{ $json.headers.cookie }}"
+            },
+            {
+              "name": "x-csrf-token",
+              "value": "={{ $json.headers['x-csrf-token'] }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        432,
+        0
+      ],
+      "id": "2b65d3e9-f430-404e-b510-ea0fef53c112",
+      "name": "HTTP Request — Get Sectors"
+    },
+    {
+      "parameters": {
+        "jsCode": "const row = $json;\n\nlet headers = {};\ntry {\n  headers = JSON.parse(row.request_headers_json || '{}');\n} catch {\n  headers = {};\n}\n\nconst input = $('Execute Workflow Trigger').first().json;\n\nfunction pickNumber(...values) {\n  for (const v of values) {\n    if (v === null || v === undefined || v === '') continue;\n    const n = Number(v);\n    if (Number.isFinite(n)) return n;\n  }\n  return null;\n}\n\nreturn [{\n  json: {\n    base_url: row.base_url,\n    headers,\n    chat_id: input.chat_id || row.chat_id || null,\n    hall_version_id: pickNumber(input.hall_version_id, row.hall_version_id),\n    page: pickNumber(input.page, 1),\n    page_size: pickNumber(input.page_size, 100)\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "8aa30424-a00e-4e57-a0ac-4b1749d99223",
+      "name": "Code — Build request config"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = Array.isArray($json.data) ? $json.data : [];\n\nreturn [{\n  json: {\n    count: data.length,\n    sectors: data.map(s => ({\n      id: s.id,\n      name: s.name,\n      status: s.status,\n      type: s.type\n    }))\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        0
+      ],
+      "id": "5319b933-7829-4543-a8b0-0ee900773fe8",
+      "name": "Return clean result"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "e8Jwcqo1X0ljSs0D",
+          "mode": "list",
+          "cachedResultName": "(CONTENT) Internal bot sessions",
+          "cachedResultUrl": "/projects/UAYN037wYKkskwgH/datatables/e8Jwcqo1X0ljSs0D"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chat_id",
+              "keyValue": "={{ $('Execute Workflow Trigger').first().json.chat_id }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        -32,
+        0
+      ],
+      "id": "647a9274-ff5e-4d65-8bc1-91de596d20f8",
+      "name": "Data Table — Load session auth"
+    },
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "chat_id"
+            },
+            {
+              "name": "hall_version_id",
+              "type": "number"
+            },
+            {
+              "name": "page",
+              "type": "number"
+            },
+            {
+              "name": "page_size",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -240,
+        0
+      ],
+      "id": "d5675ab4-c4fc-480b-9047-b48300bce5a4",
+      "name": "Execute Workflow Trigger",
+      "alwaysOutputData": true
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Code — Build request config": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request — Get Sectors",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request — Get Sectors": {
+      "main": [
+        [
+          {
+            "node": "Return clean result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data Table — Load session auth": {
+      "main": [
+        [
+          {
+            "node": "Code — Build request config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Data Table — Load session auth",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "bf9e6f3f-6034-4afc-a5c9-bc73bbe82c70",
+  "meta": {
+    "instanceId": "c9e37b908d6affb931cb8cbbbcbd520f8fd093425b7385cbc99482343d341a9e"
+  },
+  "id": "aYTOP2Vo7WVTW9GA",
+  "tags": [
+    {
+      "updatedAt": "2025-12-22T04:24:44.131Z",
+      "createdAt": "2025-12-22T04:24:44.131Z",
+      "id": "DfDVYaJxjLfktfvS",
+      "name": "CONTENT"
+    }
+  ]
+}

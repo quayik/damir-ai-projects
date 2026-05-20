@@ -1,0 +1,83 @@
+{
+  "name": "v2 Tool — Get Sector Seats",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            { "name": "api_key", "type": "string" },
+            { "name": "base_url", "type": "string" },
+            { "name": "sector_id", "type": "number" },
+            { "name": "session_id", "type": "number" },
+            { "name": "with_tariffs", "type": "boolean" }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 0],
+      "id": "a3000001-0001-4000-8000-000000000001",
+      "name": "Trigger"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $json;\nreturn {\n  json: {\n    ...input,\n    with_tariffs: input.with_tariffs !== false\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [240, 0],
+      "id": "a3000001-0001-4000-8000-000000000002",
+      "name": "Set Defaults"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.base_url }}/event/v1/backoffice/sectors/{{ $json.sector_id }}/seats",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Cookie", "value": "=session_id={{ $json.api_key }}" }
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "session_id", "value": "={{ $json.session_id }}" },
+            { "name": "with_tariffs", "value": "={{ $json.with_tariffs }}" }
+          ]
+        },
+        "options": {
+          "response": { "response": { "fullResponse": true } }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 0],
+      "id": "a3000001-0001-4000-8000-000000000003",
+      "name": "HTTP — Get Sector Seats",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $('Trigger').first().json;\nconst resp = $json;\n\nif (resp.statusCode && resp.statusCode !== 200) {\n  return {\n    json: {\n      ok: false,\n      error: `HTTP ${resp.statusCode}: ${JSON.stringify(resp.body)}`,\n      sector_id: input.sector_id\n    }\n  };\n}\n\nconst body = resp.body || {};\nconst seatData = body.data || [];\nconst tariffData = body.tariffs || [];\n\nconst seats = seatData.map(s => ({\n  id: s.id,\n  row: s.row != null ? String(s.row) : null,\n  num: s.num != null ? String(s.num) : null,\n  status: s.status || null,\n  tariff_id: s.tariff_id || null\n}));\n\nreturn {\n  json: {\n    ok: true,\n    sector_id: input.sector_id,\n    seat_count: seats.length,\n    seats: seats,\n    tariffs: tariffData.map(t => ({\n      id: t.id,\n      name: t.name?.ru || t.name || null,\n      prices: t.prices || null\n    }))\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 0],
+      "id": "a3000001-0001-4000-8000-000000000004",
+      "name": "Normalize Response"
+    }
+  ],
+  "connections": {
+    "Trigger": { "main": [[{ "node": "Set Defaults", "type": "main", "index": 0 }]] },
+    "Set Defaults": { "main": [[{ "node": "HTTP — Get Sector Seats", "type": "main", "index": 0 }]] },
+    "HTTP — Get Sector Seats": { "main": [[{ "node": "Normalize Response", "type": "main", "index": 0 }]] }
+  },
+  "pinData": {},
+  "settings": { "executionOrder": "v1" },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 0
+}

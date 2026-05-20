@@ -1,0 +1,118 @@
+{
+  "name": "v2 Tool — Assign Tariff to Seats",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            { "name": "api_key", "type": "string" },
+            { "name": "base_url", "type": "string" },
+            { "name": "session_id", "type": "number" },
+            { "name": "tariff_id", "type": "number" },
+            { "name": "seat_ids", "type": "object" }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 0],
+      "id": "a6000001-0001-4000-8000-000000000001",
+      "name": "Trigger"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $json;\nconst errors = [];\n\nif (!input.session_id) errors.push('session_id is required');\nif (!input.tariff_id) errors.push('tariff_id is required');\n\nlet seatIds = input.seat_ids || [];\nif (!Array.isArray(seatIds)) {\n  try { seatIds = JSON.parse(seatIds); } catch { seatIds = []; }\n}\nseatIds = [...new Set(seatIds.map(Number).filter(n => n > 0))];\n\nif (seatIds.length === 0) errors.push('seat_ids must be a non-empty array of numbers');\nif (seatIds.length > 300) errors.push('seat_ids exceeds max chunk size of 300');\n\nreturn {\n  json: {\n    api_key: input.api_key,\n    base_url: input.base_url,\n    session_id: input.session_id,\n    tariff_id: input.tariff_id,\n    seat_ids: seatIds,\n    validation_errors: errors,\n    is_valid: errors.length === 0\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [240, 0],
+      "id": "a6000001-0001-4000-8000-000000000002",
+      "name": "Validate Input"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 3 },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.is_valid }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "true", "singleValue": true }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [480, 0],
+      "id": "a6000001-0001-4000-8000-000000000003",
+      "name": "IF — Valid?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.base_url }}/event/v1/backoffice/tariffs/seat",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Cookie", "value": "=session_id={{ $json.api_key }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session_id: $json.session_id, tariff_id: $json.tariff_id, seat_ids: $json.seat_ids }) }}",
+        "options": {
+          "response": { "response": { "fullResponse": true } }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, -60],
+      "id": "a6000001-0001-4000-8000-000000000004",
+      "name": "HTTP — Assign Tariff",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $('Validate Input').first().json;\nconst resp = $json;\n\nif (resp.statusCode && resp.statusCode >= 300) {\n  return {\n    json: {\n      ok: false,\n      error: `HTTP ${resp.statusCode}: ${JSON.stringify(resp.body)}`,\n      tariff_id: input.tariff_id,\n      seat_count: input.seat_ids.length\n    }\n  };\n}\n\nreturn {\n  json: {\n    ok: true,\n    tariff_id: input.tariff_id,\n    assigned_count: input.seat_ids.length,\n    response_raw: resp.body\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [960, -60],
+      "id": "a6000001-0001-4000-8000-000000000005",
+      "name": "Normalize Response"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "return {\n  json: {\n    ok: false,\n    error: 'Validation failed: ' + ($json.validation_errors || []).join(', '),\n    validation_errors: $json.validation_errors\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 120],
+      "id": "a6000001-0001-4000-8000-000000000006",
+      "name": "Return Validation Error"
+    }
+  ],
+  "connections": {
+    "Trigger": { "main": [[{ "node": "Validate Input", "type": "main", "index": 0 }]] },
+    "Validate Input": { "main": [[{ "node": "IF — Valid?", "type": "main", "index": 0 }]] },
+    "IF — Valid?": {
+      "main": [
+        [{ "node": "HTTP — Assign Tariff", "type": "main", "index": 0 }],
+        [{ "node": "Return Validation Error", "type": "main", "index": 0 }]
+      ]
+    },
+    "HTTP — Assign Tariff": { "main": [[{ "node": "Normalize Response", "type": "main", "index": 0 }]] }
+  },
+  "pinData": {},
+  "settings": { "executionOrder": "v1" },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 0
+}

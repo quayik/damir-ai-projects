@@ -1,0 +1,376 @@
+{
+  "name": "v2 Core — Plan Generator",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            { "name": "chat_id", "type": "string" },
+            { "name": "api_key", "type": "string" },
+            { "name": "base_url", "type": "string" },
+            { "name": "state_json", "type": "string" }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [-960, 0],
+      "id": "d1000001-0001-4000-8000-000000000001",
+      "name": "Trigger"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $json;\nlet state = {};\ntry { state = JSON.parse(input.state_json || '{}'); } catch { state = {}; }\n\nconst errors = [];\nif (!state.session_id) errors.push('session_id is missing from state');\nif (!state.hall_version_id) errors.push('hall_version_id is missing — call get_session first');\nif (!state.rules || state.rules.length === 0) errors.push('No rules found in state');\n\nreturn {\n  json: {\n    chat_id: input.chat_id,\n    api_key: input.api_key,\n    base_url: input.base_url,\n    state: state,\n    validation_errors: errors,\n    is_valid: errors.length === 0\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-720, 0],
+      "id": "d1000001-0001-4000-8000-000000000002",
+      "name": "Validate State"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 3 },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.is_valid }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "true", "singleValue": true }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [-480, 0],
+      "id": "d1000001-0001-4000-8000-000000000003",
+      "name": "IF — State Valid?"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Validate State').first().json.chat_id }}",
+        "text": "={{ '❌ Не хватает данных для генерации плана:\\n' + $json.validation_errors.join('\\n') }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [-240, 200],
+      "id": "d1000001-0001-4000-8000-000000000004",
+      "name": "Telegram — State Error",
+      "credentials": { "telegramApi": { "id": "REPLACE", "name": "Tariff Bot" } }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Validate State').first().json.chat_id }}",
+        "text": "⏳ Генерирую план распоясовки, подождите...",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [-240, -60],
+      "id": "d1000001-0001-4000-8000-000000000005",
+      "name": "Telegram — Generating Notice",
+      "credentials": { "telegramApi": { "id": "REPLACE", "name": "Tariff Bot" } }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "REPLACE_GET_TARIFFS_ID",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/REPLACE_GET_TARIFFS_ID",
+          "cachedResultName": "v2 Tool — Get Tariffs"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "api_key": "={{ $('Validate State').first().json.api_key }}",
+            "base_url": "={{ $('Validate State').first().json.base_url }}",
+            "session_id": "={{ $('Validate State').first().json.state.session_id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            { "id": "api_key",    "displayName": "api_key",    "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string", "removed": false },
+            { "id": "base_url",   "displayName": "base_url",   "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string", "removed": false },
+            { "id": "session_id", "displayName": "session_id", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "number", "removed": false }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [0, -120],
+      "id": "d1000001-0001-4000-8000-000000000006",
+      "name": "Fetch Existing Tariffs"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Expand rules into per-sector fetch requests\nconst state = $('Validate State').first().json.state;\nconst rules = state.rules || [];\n\n// Get unique sector IDs from rules\nconst sectorIds = [...new Set(rules.map(r => r.sector_id).filter(Boolean))];\n\nreturn sectorIds.map(sectorId => ({\n  json: {\n    sector_id: sectorId,\n    api_key: $('Validate State').first().json.api_key,\n    base_url: $('Validate State').first().json.base_url,\n    session_id: state.session_id\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [0, 60],
+      "id": "d1000001-0001-4000-8000-000000000007",
+      "name": "Expand Sector IDs"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "REPLACE_GET_SECTOR_SEATS_ID",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/REPLACE_GET_SECTOR_SEATS_ID",
+          "cachedResultName": "v2 Tool — Get Sector Seats"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "api_key": "={{ $json.api_key }}",
+            "base_url": "={{ $json.base_url }}",
+            "sector_id": "={{ $json.sector_id }}",
+            "session_id": "={{ $json.session_id }}",
+            "with_tariffs": true
+          },
+          "matchingColumns": [],
+          "schema": [
+            { "id": "api_key",      "displayName": "api_key",      "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string",  "removed": false },
+            { "id": "base_url",     "displayName": "base_url",     "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string",  "removed": false },
+            { "id": "sector_id",    "displayName": "sector_id",    "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "number",  "removed": false },
+            { "id": "session_id",   "displayName": "session_id",   "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "number",  "removed": false },
+            { "id": "with_tariffs", "displayName": "with_tariffs", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "boolean", "removed": false }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": { "executionMode": "each" }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [240, 60],
+      "id": "d1000001-0001-4000-8000-000000000008",
+      "name": "Fetch Seats Per Sector"
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "sector_seats_list",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [480, 60],
+      "id": "d1000001-0001-4000-8000-000000000009",
+      "name": "Collect Sector Seats"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const state = $('Validate State').first().json.state;\nconst rules = state.rules || [];\n\n// Build sector seats map: { sector_id -> [seats] }\nconst sectorSeatsRaw = $('Collect Sector Seats').first().json.sector_seats_list || [];\nconst sectorSeatsMap = {};\nfor (const item of sectorSeatsRaw) {\n  if (item.ok && item.sector_id) {\n    sectorSeatsMap[item.sector_id] = item.seats || [];\n  }\n}\n\n// Get existing tariffs\nconst tariffsResult = $('Fetch Existing Tariffs').first().json;\nconst existingTariffs = tariffsResult.ok ? (tariffsResult.tariffs || []) : [];\n\n// Helper: build price_key for deduplication\nfunction priceKey(prices) {\n  const std = prices?.standard || 0;\n  const child = prices?.child || 0;\n  const student = prices?.student || 0;\n  const senior = prices?.senior || 0;\n  return `${std}_${child}_${student}_${senior}`;\n}\n\n// Helper: match existing tariff by prices\nfunction findExistingTariff(prices) {\n  const key = priceKey(prices);\n  return existingTariffs.find(t => {\n    const tp = t.prices || {};\n    const tStd = tp.standard?.price ?? tp.standard ?? 0;\n    const tChild = tp.child?.price ?? tp.child ?? 0;\n    const tStudent = tp.student?.price ?? tp.student ?? 0;\n    const tSenior = tp.senior?.price ?? tp.senior ?? 0;\n    return priceKey({ standard: tStd, child: tChild, student: tStudent, senior: tSenior }) === key;\n  }) || null;\n}\n\n// Helper: filter seats by rule\nfunction filterSeats(seats, rule) {\n  return seats.filter(seat => {\n    const row = seat.row != null ? Number(seat.row) : null;\n    const num = seat.num != null ? Number(seat.num) : null;\n    \n    // Row filter\n    if (rule.rows_from != null && row != null && row < rule.rows_from) return false;\n    if (rule.rows_to != null && row != null && row > rule.rows_to) return false;\n    \n    // Seat number filter\n    if (rule.seats_from != null && num != null && num < rule.seats_from) return false;\n    if (rule.seats_to != null && num != null && num > rule.seats_to) return false;\n    \n    return true;\n  });\n}\n\n// Build plan\nconst errors = [];\nconst warnings = [];\nconst tariffsToCreate = {}; // price_key -> create payload\nconst tariffsMatched = {}; // price_key -> existing tariff\nconst assignments = [];\n\n// Track seats already assigned in this plan (prevent duplicates)\nconst assignedSeatIds = new Set();\n\nfor (const rule of rules) {\n  const sectorId = rule.sector_id;\n  const sectorName = rule.sector_name || `Sector ${sectorId}`;\n  const seats = sectorSeatsMap[sectorId] || [];\n  \n  if (seats.length === 0) {\n    errors.push(`Сектор «${sectorName}» (ID ${sectorId}): места не найдены`);\n    continue;\n  }\n  \n  const matchedSeats = filterSeats(seats, rule);\n  \n  if (matchedSeats.length === 0) {\n    errors.push(`Сектор «${sectorName}»: ни одного места не найдено для правила (ряды ${rule.rows_from ?? '*'}-${rule.rows_to ?? '*'})`);\n    continue;\n  }\n  \n  // Filter out already-assigned seats within this plan\n  const freshSeatIds = matchedSeats.map(s => s.id).filter(id => !assignedSeatIds.has(id));\n  if (freshSeatIds.length < matchedSeats.length) {\n    warnings.push(`Сектор «${sectorName}»: ${matchedSeats.length - freshSeatIds.length} мест пересекаются с другим правилом`);\n  }\n  if (freshSeatIds.length === 0) continue;\n  \n  // Mark seats as assigned\n  freshSeatIds.forEach(id => assignedSeatIds.add(id));\n  \n  const prices = rule.prices || {};\n  const key = priceKey(prices);\n  \n  // Try to match existing tariff\n  const existing = findExistingTariff(prices);\n  \n  if (existing) {\n    tariffsMatched[key] = { price_key: key, tariff_id: existing.id, tariff_name: existing.name, prices };\n  } else if (!tariffsToCreate[key]) {\n    // Build create payload\n    const createPayload = {\n      name: { ru: 'Стандартный', kk: 'Стандартты', en: 'Standard' },\n      type: 'by_seats',\n      currency: state.currency || 'KZT',\n      session_id: state.session_id,\n      event_id: state.event_id,\n      venue_id: state.venue_id,\n      hall_version_id: state.hall_version_id,\n      color: '#4CAF50',\n      prices: {\n        standard: prices.standard != null ? { type: 'price', price: prices.standard } : { type: 'none', price: 0 },\n        child: prices.child != null ? { type: 'price', price: prices.child } : { type: 'none', price: 0 },\n        student: prices.student != null ? { type: 'price', price: prices.student } : { type: 'none', price: 0 },\n        senior: prices.senior != null ? { type: 'price', price: prices.senior } : { type: 'none', price: 0 }\n      }\n    };\n    tariffsToCreate[key] = { price_key: key, prices, create_payload: createPayload };\n  }\n  \n  assignments.push({\n    sector_id: sectorId,\n    sector_name: sectorName,\n    rule_id: rule.rule_id || null,\n    price_key: key,\n    tariff_source: existing ? 'existing' : 'new',\n    tariff_id: existing ? existing.id : null,\n    seat_ids: freshSeatIds,\n    seat_count: freshSeatIds.length,\n    rows_label: [\n      rule.rows_from != null ? `ряды ${rule.rows_from}` : null,\n      rule.rows_to != null && rule.rows_to !== rule.rows_from ? `-${rule.rows_to}` : null\n    ].filter(Boolean).join('') || 'все ряды',\n    prices\n  });\n}\n\nconst planStatus = errors.length > 0 ? 'error' : 'ready';\n\nreturn [{\n  json: {\n    chat_id: $('Validate State').first().json.chat_id,\n    api_key: $('Validate State').first().json.api_key,\n    base_url: $('Validate State').first().json.base_url,\n    plan: {\n      status: planStatus,\n      session_id: state.session_id,\n      event_name: state.event_name || null,\n      venue_name: state.venue_name || null,\n      hall_name: state.hall_name || null,\n      tariffs_to_create: Object.values(tariffsToCreate),\n      tariffs_matched: Object.values(tariffsMatched),\n      assignments,\n      summary: {\n        total_seats: assignments.reduce((s, a) => s + a.seat_count, 0),\n        new_tariffs: Object.keys(tariffsToCreate).length,\n        existing_tariffs: Object.keys(tariffsMatched).length,\n        sectors_affected: [...new Set(assignments.map(a => a.sector_id))].length\n      },\n      errors,\n      warnings\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 0],
+      "id": "d1000001-0001-4000-8000-000000000010",
+      "name": "Build Plan"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 3 },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.plan.status }}",
+              "rightValue": "ready",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [960, 0],
+      "id": "d1000001-0001-4000-8000-000000000011",
+      "name": "IF — Plan Ready?"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const plan = $json.plan;\nconst lines = [];\n\nlines.push(`📋 *План распоясовки — Сессия #${plan.session_id}*`);\nif (plan.event_name) lines.push(`📅 ${plan.event_name}`);\nif (plan.venue_name) lines.push(`📍 ${plan.venue_name}${plan.hall_name ? ' / ' + plan.hall_name : ''}`);\nlines.push('');\n\n// Tariff actions section\nlines.push('━━━ ДЕЙСТВИЯ С ТАРИФАМИ ━━━');\nfor (const t of (plan.tariffs_to_create || [])) {\n  const p = t.prices || {};\n  const parts = [];\n  if (p.standard != null) parts.push(`${p.standard.toLocaleString()} ₸ станд.`);\n  if (p.child != null) parts.push(`${p.child.toLocaleString()} ₸ дет.`);\n  if (p.student != null) parts.push(`${p.student.toLocaleString()} ₸ студ.`);\n  if (p.senior != null) parts.push(`${p.senior.toLocaleString()} ₸ пенс.`);\n  lines.push(`🆕 Создать тариф: ${parts.join(', ')}`);\n}\nfor (const t of (plan.tariffs_matched || [])) {\n  const p = t.prices || {};\n  const parts = [];\n  if (p.standard != null) parts.push(`${p.standard.toLocaleString()} ₸ станд.`);\n  if (p.child != null) parts.push(`${p.child.toLocaleString()} ₸ дет.`);\n  lines.push(`✅ Использовать тариф #${t.tariff_id}: ${parts.join(', ')}`);\n}\nlines.push('');\n\n// Assignments section\nlines.push('━━━ НАЗНАЧЕНИЕ МЕСТ ━━━');\nconst bySector = {};\nfor (const a of (plan.assignments || [])) {\n  if (!bySector[a.sector_id]) bySector[a.sector_id] = { name: a.sector_name, items: [] };\n  bySector[a.sector_id].items.push(a);\n}\nfor (const s of Object.values(bySector)) {\n  lines.push(`\\n📌 *${s.name}*`);\n  for (const a of s.items) {\n    const p = a.prices || {};\n    const priceStr = p.standard != null ? `${p.standard.toLocaleString()} ₸` : '?';\n    const src = a.tariff_source === 'existing' ? `(тариф #${a.tariff_id})` : '(новый)';\n    lines.push(`   ${a.rows_label} → ${priceStr} → ${a.seat_count} мест ${src}`);\n  }\n}\nlines.push('');\n\n// Summary\nlines.push('━━━ ИТОГО ━━━');\nlines.push(`Мест: ${plan.summary.total_seats} | Новых тарифов: ${plan.summary.new_tariffs} | Существующих: ${plan.summary.existing_tariffs}`);\n\nif (plan.warnings && plan.warnings.length > 0) {\n  lines.push('');\n  lines.push('⚠️ Предупреждения:');\n  plan.warnings.forEach(w => lines.push(`• ${w}`));\n}\n\nlines.push('');\nlines.push('Подтвердить? Ответьте *ОК* или опишите что изменить.');\n\nreturn {\n  json: {\n    chat_id: $json.chat_id,\n    plan: $json.plan,\n    api_key: $json.api_key,\n    base_url: $json.base_url,\n    message_text: lines.join('\\n')\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1200, -60],
+      "id": "d1000001-0001-4000-8000-000000000012",
+      "name": "Render Plan Message"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "4ehGMmYVXVBAb59L",
+          "mode": "list",
+          "cachedResultName": "bot_sessions",
+          "cachedResultUrl": "/projects/4BOWKJZxZYscoIAp/datatables/4ehGMmYVXVBAb59L"
+        },
+        "filters": {
+          "conditions": [
+            { "keyName": "chat_id", "keyValue": "={{ $json.chat_id }}" }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "plan_json": "={{ JSON.stringify($json.plan) }}",
+            "phase": "plan_review",
+            "locked": false
+          },
+          "matchingColumns": [],
+          "schema": [
+            { "id": "chat_id",    "displayName": "chat_id",    "required": false, "defaultMatch": false, "display": true, "type": "string",  "readOnly": false, "removed": false },
+            { "id": "phase",      "displayName": "phase",      "required": false, "defaultMatch": false, "display": true, "type": "string",  "readOnly": false, "removed": false },
+            { "id": "locked",     "displayName": "locked",     "required": false, "defaultMatch": false, "display": true, "type": "boolean", "readOnly": false, "removed": false },
+            { "id": "api_key",    "displayName": "api_key",    "required": false, "defaultMatch": false, "display": true, "type": "string",  "readOnly": false, "removed": false },
+            { "id": "base_url",   "displayName": "base_url",   "required": false, "defaultMatch": false, "display": true, "type": "string",  "readOnly": false, "removed": false },
+            { "id": "state_json", "displayName": "state_json", "required": false, "defaultMatch": false, "display": true, "type": "string",  "readOnly": false, "removed": false },
+            { "id": "plan_json",  "displayName": "plan_json",  "required": false, "defaultMatch": false, "display": true, "type": "string",  "readOnly": false, "removed": false },
+            { "id": "last_error", "displayName": "last_error", "required": false, "defaultMatch": false, "display": true, "type": "string",  "readOnly": false, "removed": false }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [1440, -60],
+      "id": "d1000001-0001-4000-8000-000000000013",
+      "name": "Save Plan + Set Review Phase"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Render Plan Message').first().json.chat_id }}",
+        "text": "={{ $('Render Plan Message').first().json.message_text }}",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1680, -60],
+      "id": "d1000001-0001-4000-8000-000000000014",
+      "name": "Telegram — Send Plan",
+      "credentials": { "telegramApi": { "id": "REPLACE", "name": "Tariff Bot" } }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const plan = $json.plan;\nconst errList = (plan.errors || []).map(e => `• ${e}`).join('\\n');\nreturn {\n  json: {\n    chat_id: $json.chat_id,\n    error_text: `❌ Не удалось сгенерировать план:\\n${errList}\\n\\nПожалуйста, уточните правила.`\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1200, 120],
+      "id": "d1000001-0001-4000-8000-000000000015",
+      "name": "Build Error Message"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "4ehGMmYVXVBAb59L",
+          "mode": "list",
+          "cachedResultName": "bot_sessions",
+          "cachedResultUrl": "/projects/4BOWKJZxZYscoIAp/datatables/4ehGMmYVXVBAb59L"
+        },
+        "filters": {
+          "conditions": [
+            { "keyName": "chat_id", "keyValue": "={{ $('Build Plan').first().json.chat_id }}" }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "phase": "gathering",
+            "locked": false,
+            "last_error": "={{ JSON.stringify($('Build Plan').first().json.plan.errors) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            { "id": "chat_id",    "displayName": "chat_id",    "required": false, "defaultMatch": false, "display": true, "type": "string",  "readOnly": false, "removed": false },
+            { "id": "phase",      "displayName": "phase",      "required": false, "defaultMatch": false, "display": true, "type": "string",  "readOnly": false, "removed": false },
+            { "id": "locked",     "displayName": "locked",     "required": false, "defaultMatch": false, "display": true, "type": "boolean", "readOnly": false, "removed": false },
+            { "id": "api_key",    "displayName": "api_key",    "required": false, "defaultMatch": false, "display": true, "type": "string",  "readOnly": false, "removed": false },
+            { "id": "base_url",   "displayName": "base_url",   "required": false, "defaultMatch": false, "display": true, "type": "string",  "readOnly": false, "removed": false },
+            { "id": "state_json", "displayName": "state_json", "required": false, "defaultMatch": false, "display": true, "type": "string",  "readOnly": false, "removed": false },
+            { "id": "plan_json",  "displayName": "plan_json",  "required": false, "defaultMatch": false, "display": true, "type": "string",  "readOnly": false, "removed": false },
+            { "id": "last_error", "displayName": "last_error", "required": false, "defaultMatch": false, "display": true, "type": "string",  "readOnly": false, "removed": false }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [1440, 120],
+      "id": "d1000001-0001-4000-8000-000000000016",
+      "name": "Reset to Gathering"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Build Error Message').first().json.chat_id }}",
+        "text": "={{ $('Build Error Message').first().json.error_text }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1680, 120],
+      "id": "d1000001-0001-4000-8000-000000000017",
+      "name": "Telegram — Send Error",
+      "credentials": { "telegramApi": { "id": "REPLACE", "name": "Tariff Bot" } }
+    }
+  ],
+  "connections": {
+    "Trigger": { "main": [[{ "node": "Validate State", "type": "main", "index": 0 }]] },
+    "Validate State": { "main": [[{ "node": "IF — State Valid?", "type": "main", "index": 0 }]] },
+    "IF — State Valid?": {
+      "main": [
+        [{ "node": "Telegram — Generating Notice", "type": "main", "index": 0 }],
+        [{ "node": "Telegram — State Error", "type": "main", "index": 0 }]
+      ]
+    },
+    "Telegram — Generating Notice": {
+      "main": [[
+        { "node": "Fetch Existing Tariffs", "type": "main", "index": 0 },
+        { "node": "Expand Sector IDs", "type": "main", "index": 0 }
+      ]]
+    },
+    "Expand Sector IDs": { "main": [[{ "node": "Fetch Seats Per Sector", "type": "main", "index": 0 }]] },
+    "Fetch Seats Per Sector": { "main": [[{ "node": "Collect Sector Seats", "type": "main", "index": 0 }]] },
+    "Collect Sector Seats": { "main": [[{ "node": "Build Plan", "type": "main", "index": 0 }]] },
+    "Build Plan": { "main": [[{ "node": "IF — Plan Ready?", "type": "main", "index": 0 }]] },
+    "IF — Plan Ready?": {
+      "main": [
+        [{ "node": "Render Plan Message", "type": "main", "index": 0 }],
+        [{ "node": "Build Error Message", "type": "main", "index": 0 }]
+      ]
+    },
+    "Render Plan Message": { "main": [[{ "node": "Save Plan + Set Review Phase", "type": "main", "index": 0 }]] },
+    "Save Plan + Set Review Phase": { "main": [[{ "node": "Telegram — Send Plan", "type": "main", "index": 0 }]] },
+    "Build Error Message": { "main": [[{ "node": "Reset to Gathering", "type": "main", "index": 0 }]] },
+    "Reset to Gathering": { "main": [[{ "node": "Telegram — Send Error", "type": "main", "index": 0 }]] }
+  },
+  "pinData": {},
+  "settings": { "executionOrder": "v1" },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 0
+}

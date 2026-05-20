@@ -1,0 +1,84 @@
+{
+  "name": "v2 Tool — Get Sectors",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            { "name": "api_key", "type": "string" },
+            { "name": "base_url", "type": "string" },
+            { "name": "hall_version_id", "type": "number" },
+            { "name": "page", "type": "number" },
+            { "name": "page_size", "type": "number" }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 0],
+      "id": "a2000001-0001-4000-8000-000000000001",
+      "name": "Trigger"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $json;\nreturn {\n  json: {\n    ...input,\n    page: input.page || 1,\n    page_size: input.page_size || 100\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [240, 0],
+      "id": "a2000001-0001-4000-8000-000000000002",
+      "name": "Set Defaults"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.base_url }}/event/v1/backoffice/sectors",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Cookie", "value": "=session_id={{ $json.api_key }}" }
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "hall_version_id", "value": "={{ $json.hall_version_id }}" },
+            { "name": "page", "value": "={{ $json.page }}" },
+            { "name": "page_size", "value": "={{ $json.page_size }}" }
+          ]
+        },
+        "options": {
+          "response": { "response": { "fullResponse": true } }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 0],
+      "id": "a2000001-0001-4000-8000-000000000003",
+      "name": "HTTP — Get Sectors",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $('Trigger').first().json;\nconst resp = $json;\n\nif (resp.statusCode && resp.statusCode !== 200) {\n  return {\n    json: {\n      ok: false,\n      error: `HTTP ${resp.statusCode}: ${JSON.stringify(resp.body)}`,\n      hall_version_id: input.hall_version_id\n    }\n  };\n}\n\nconst body = resp.body || {};\nconst items = body.data || body.items || [];\n\nreturn {\n  json: {\n    ok: true,\n    count: body.count || items.length,\n    sectors: items.map(s => ({\n      id: s.id,\n      name: s.name?.ru || s.name || null,\n      status: s.status || null,\n      type: s.type || null\n    }))\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 0],
+      "id": "a2000001-0001-4000-8000-000000000004",
+      "name": "Normalize Response"
+    }
+  ],
+  "connections": {
+    "Trigger": { "main": [[{ "node": "Set Defaults", "type": "main", "index": 0 }]] },
+    "Set Defaults": { "main": [[{ "node": "HTTP — Get Sectors", "type": "main", "index": 0 }]] },
+    "HTTP — Get Sectors": { "main": [[{ "node": "Normalize Response", "type": "main", "index": 0 }]] }
+  },
+  "pinData": {},
+  "settings": { "executionOrder": "v1" },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 0
+}

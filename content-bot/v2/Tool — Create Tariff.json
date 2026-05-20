@@ -1,0 +1,116 @@
+{
+  "name": "v2 Tool — Create Tariff",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            { "name": "api_key", "type": "string" },
+            { "name": "base_url", "type": "string" },
+            { "name": "payload", "type": "object" }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 0],
+      "id": "a5000001-0001-4000-8000-000000000001",
+      "name": "Trigger"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $json;\nconst p = input.payload || {};\nconst errors = [];\n\nif (!p.session_id) errors.push('session_id is required');\nif (!p.event_id) errors.push('event_id is required');\nif (!p.venue_id) errors.push('venue_id is required');\nif (!p.name || !p.name.ru) errors.push('name.ru is required');\nif (!p.prices) errors.push('prices is required');\nif (!p.type) errors.push('type is required (by_seats or admission_ticket)');\nif (!p.currency) p.currency = 'KZT';\nif (!p.color) p.color = '#4CAF50';\n\n// Normalize prices — ensure each has type field\nif (p.prices) {\n  for (const key of ['standard', 'child', 'student', 'senior']) {\n    if (p.prices[key] && typeof p.prices[key] === 'object') {\n      if (p.prices[key].price != null && p.prices[key].price >= 0) {\n        p.prices[key].type = p.prices[key].type || 'price';\n      } else {\n        p.prices[key] = { type: 'none', price: 0 };\n      }\n    } else if (typeof p.prices[key] === 'number') {\n      p.prices[key] = { type: 'price', price: p.prices[key] };\n    } else {\n      p.prices[key] = { type: 'none', price: 0 };\n    }\n  }\n}\n\nreturn {\n  json: {\n    api_key: input.api_key,\n    base_url: input.base_url,\n    payload: p,\n    validation_errors: errors,\n    is_valid: errors.length === 0\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [240, 0],
+      "id": "a5000001-0001-4000-8000-000000000002",
+      "name": "Validate Payload"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 3 },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.is_valid }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "true", "singleValue": true }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [480, 0],
+      "id": "a5000001-0001-4000-8000-000000000003",
+      "name": "IF — Valid?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.base_url }}/event/v1/backoffice/tariffs",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Cookie", "value": "=session_id={{ $json.api_key }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.payload) }}",
+        "options": {
+          "response": { "response": { "fullResponse": true } }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, -60],
+      "id": "a5000001-0001-4000-8000-000000000004",
+      "name": "HTTP — Create Tariff",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const resp = $json;\nconst payload = $('Validate Payload').first().json.payload;\n\nif (resp.statusCode && resp.statusCode >= 300) {\n  return {\n    json: {\n      ok: false,\n      error: `HTTP ${resp.statusCode}: ${JSON.stringify(resp.body)}`,\n      request_payload: payload\n    }\n  };\n}\n\nconst body = resp.body || {};\nconst tariffId = body.data?.id || body.id || null;\n\nreturn {\n  json: {\n    ok: true,\n    created_tariff_id: tariffId,\n    request_payload: payload\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [960, -60],
+      "id": "a5000001-0001-4000-8000-000000000005",
+      "name": "Normalize Response"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "return {\n  json: {\n    ok: false,\n    error: 'Validation failed: ' + ($json.validation_errors || []).join(', '),\n    validation_errors: $json.validation_errors,\n    request_payload: $json.payload\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 120],
+      "id": "a5000001-0001-4000-8000-000000000006",
+      "name": "Return Validation Error"
+    }
+  ],
+  "connections": {
+    "Trigger": { "main": [[{ "node": "Validate Payload", "type": "main", "index": 0 }]] },
+    "Validate Payload": { "main": [[{ "node": "IF — Valid?", "type": "main", "index": 0 }]] },
+    "IF — Valid?": {
+      "main": [
+        [{ "node": "HTTP — Create Tariff", "type": "main", "index": 0 }],
+        [{ "node": "Return Validation Error", "type": "main", "index": 0 }]
+      ]
+    },
+    "HTTP — Create Tariff": { "main": [[{ "node": "Normalize Response", "type": "main", "index": 0 }]] }
+  },
+  "pinData": {},
+  "settings": { "executionOrder": "v1" },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 0
+}

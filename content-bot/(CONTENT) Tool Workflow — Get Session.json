@@ -1,0 +1,181 @@
+{
+  "name": "(CONTENT) Tool Workflow — Get Session",
+  "nodes": [
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "e8Jwcqo1X0ljSs0D",
+          "mode": "list",
+          "cachedResultName": "(CONTENT) Internal bot sessions",
+          "cachedResultUrl": "/projects/UAYN037wYKkskwgH/datatables/e8Jwcqo1X0ljSs0D"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chat_id",
+              "keyValue": "={{ $json.chat_id }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        208,
+        0
+      ],
+      "id": "89a64fb9-a617-4476-b669-bb0179474fa4",
+      "name": "Data Table — Load session auth"
+    },
+    {
+      "parameters": {
+        "jsCode": "const row = $json;\n\nlet headers = {};\ntry {\n  headers = JSON.parse(row.request_headers_json || '{}');\n} catch {\n  headers = {};\n}\n\nreturn [{\n  json: {\n    chat_id: row.chat_id,\n    base_url: row.base_url,\n    session_id: Number($('Execute Workflow Trigger').first().json.session_id || row.session_id),\n    headers\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        416,
+        0
+      ],
+      "id": "f7124a27-437d-445c-924d-42b68b3d19e3",
+      "name": "Code — Build request config"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.base_url }}/event/v1/backoffice/sessions/{{ $json.session_id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "cookie",
+              "value": "={{ $json.headers.cookie }}"
+            },
+            {
+              "name": "x-csrf-token",
+              "value": "={{ $json.headers['x-csrf-token'] }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        608,
+        0
+      ],
+      "id": "fd0bae1d-fecb-489d-84a6-236e53d05bd2",
+      "name": "HTTP Request — Get Session"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{\n  json: {\n    id: $json.id ?? null,\n    event_id: $json.event_id ?? null,\n    venue_id: $json.venue_id ?? null,\n    hall_version_id: $json.hall_version_id ?? null,\n    event: $json.event ?? '',\n    venue: $json.venue ?? '',\n    hall: $json.hall ?? '',\n    timezone: $json.timezone ?? null,\n    status: $json.status ?? null\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        816,
+        0
+      ],
+      "id": "72f47afd-17c5-4ad0-9ab2-ad86a5f477a5",
+      "name": "Code — Return clean result"
+    },
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "chat_id"
+            },
+            {
+              "name": "session_id",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -16,
+        0
+      ],
+      "id": "85ed73ba-319d-4c13-a5a7-ebefe50cccc6",
+      "name": "Execute Workflow Trigger",
+      "alwaysOutputData": true
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Data Table — Load session auth": {
+      "main": [
+        [
+          {
+            "node": "Code — Build request config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Build request config": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request — Get Session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request — Get Session": {
+      "main": [
+        [
+          {
+            "node": "Code — Return clean result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Data Table — Load session auth",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "268d65d8-8115-4778-a97a-9d7f3537cbda",
+  "meta": {
+    "instanceId": "c9e37b908d6affb931cb8cbbbcbd520f8fd093425b7385cbc99482343d341a9e"
+  },
+  "id": "29PsPhCi3QPd62pD",
+  "tags": [
+    {
+      "updatedAt": "2025-12-22T04:24:44.131Z",
+      "createdAt": "2025-12-22T04:24:44.131Z",
+      "id": "DfDVYaJxjLfktfvS",
+      "name": "CONTENT"
+    }
+  ]
+}

@@ -1,0 +1,188 @@
+{
+  "name": "(CONTENT) Tool Workflow — Get Tariffs",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "const row = $json;\n\nlet headers = {};\ntry {\n  headers = JSON.parse(row.request_headers_json || '{}');\n} catch {\n  headers = {};\n}\n\nconst input = $('Execute Workflow Trigger').first().json;\n\nfunction pickNumber(...values) {\n  for (const v of values) {\n    if (v === null || v === undefined || v === '') continue;\n    const n = Number(v);\n    if (Number.isFinite(n)) return n;\n  }\n  return null;\n}\n\nreturn [{\n  json: {\n    base_url: row.base_url,\n    headers,\n    session_id: pickNumber(input.session_id, row.session_id),\n    page: Number(input.page || 1),\n    page_size: Number(input.page_size || 100)\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "f373eb57-6359-4005-84fd-760f3c22a92b",
+      "name": "Code — Build request config"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.base_url }}/event/v1/backoffice/tariffs?page={{ $json.page }}&page_size={{ $json.page_size }}&session_id={{ $json.session_id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "cookie",
+              "value": "={{ $json.headers.cookie }}"
+            },
+            {
+              "name": "x-csrf-token",
+              "value": "={{ $json.headers['x-csrf-token'] }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        400,
+        0
+      ],
+      "id": "80893699-7dd0-4baf-9ca4-90223f2a430b",
+      "name": "HTTP Request — Get Tariffs"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = Array.isArray($json.data) ? $json.data : [];\n\nreturn [{\n  json: {\n    count: data.length,\n    tariffs: data.map(t => ({\n      id: t.id,\n      name: t.name,\n      type: t.type,\n      currency: t.currency,\n      prices: t.prices\n    }))\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        608,
+        0
+      ],
+      "id": "0c38459f-9854-4e92-b253-3acae76c6b50",
+      "name": "Code — Return clean result"
+    },
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "chat_id"
+            },
+            {
+              "name": "session_id",
+              "type": "number"
+            },
+            {
+              "name": "page",
+              "type": "number"
+            },
+            {
+              "name": "page_size",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -144,
+        0
+      ],
+      "id": "af0bf975-6d03-45a9-9689-4e8b836e4416",
+      "name": "Execute Workflow Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "e8Jwcqo1X0ljSs0D",
+          "mode": "list",
+          "cachedResultName": "(CONTENT) Internal bot sessions",
+          "cachedResultUrl": "/projects/UAYN037wYKkskwgH/datatables/e8Jwcqo1X0ljSs0D"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chat_id",
+              "keyValue": "={{ $('Execute Workflow Trigger').first().json.chat_id }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        48,
+        0
+      ],
+      "id": "af56b1ae-e5e6-4d80-b111-046949a7e63f",
+      "name": "Data Table — Load session auth"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Code — Build request config": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request — Get Tariffs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request — Get Tariffs": {
+      "main": [
+        [
+          {
+            "node": "Code — Return clean result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Data Table — Load session auth",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data Table — Load session auth": {
+      "main": [
+        [
+          {
+            "node": "Code — Build request config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "2fb688e5-4407-4a25-a0c9-76594ec80176",
+  "meta": {
+    "instanceId": "c9e37b908d6affb931cb8cbbbcbd520f8fd093425b7385cbc99482343d341a9e"
+  },
+  "id": "33b2Jm74Ns0YfEjh",
+  "tags": [
+    {
+      "updatedAt": "2025-12-22T04:24:44.131Z",
+      "createdAt": "2025-12-22T04:24:44.131Z",
+      "id": "DfDVYaJxjLfktfvS",
+      "name": "CONTENT"
+    }
+  ]
+}

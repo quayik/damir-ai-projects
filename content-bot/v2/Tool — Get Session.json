@@ -1,0 +1,64 @@
+{
+  "name": "v2 Tool — Get Session",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            { "name": "api_key", "type": "string" },
+            { "name": "base_url", "type": "string" },
+            { "name": "session_id", "type": "number" }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 0],
+      "id": "a1000001-0001-4000-8000-000000000001",
+      "name": "Trigger"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.base_url }}/event/v1/backoffice/sessions/{{ $json.session_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Cookie", "value": "=session_id={{ $json.api_key }}" }
+          ]
+        },
+        "options": {
+          "response": { "response": { "fullResponse": true } }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [240, 0],
+      "id": "a1000001-0001-4000-8000-000000000002",
+      "name": "HTTP — Get Session",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $('Trigger').first().json;\nconst resp = $json;\n\nif (resp.statusCode && resp.statusCode !== 200) {\n  return {\n    json: {\n      ok: false,\n      error: `HTTP ${resp.statusCode}: ${JSON.stringify(resp.body)}`,\n      session_id: input.session_id\n    }\n  };\n}\n\nconst d = resp.body?.data || resp.body || {};\n\nreturn {\n  json: {\n    ok: true,\n    session: {\n      id: d.id,\n      event_id: d.event_id,\n      venue_id: d.venue_id,\n      hall_version_id: d.hall_version_id,\n      event: d.event?.name?.ru || d.event?.name || null,\n      venue: d.venue?.name?.ru || d.venue?.name || null,\n      hall: d.hall_version?.name?.ru || d.hall_version?.name || null,\n      timezone: d.timezone || null,\n      status: d.status || null,\n      start_time: d.start_time || null,\n      currency: d.currency || 'KZT'\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 0],
+      "id": "a1000001-0001-4000-8000-000000000003",
+      "name": "Normalize Response"
+    }
+  ],
+  "connections": {
+    "Trigger": { "main": [[{ "node": "HTTP — Get Session", "type": "main", "index": 0 }]] },
+    "HTTP — Get Session": { "main": [[{ "node": "Normalize Response", "type": "main", "index": 0 }]] }
+  },
+  "pinData": {},
+  "settings": { "executionOrder": "v1" },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 0
+}

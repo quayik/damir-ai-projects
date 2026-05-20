@@ -1,0 +1,384 @@
+{
+  "name": "v2 Core — Executor",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            { "name": "chat_id", "type": "string" },
+            { "name": "api_key", "type": "string" },
+            { "name": "base_url", "type": "string" },
+            { "name": "plan_json", "type": "string" }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [-960, 0],
+      "id": "f1000001-0001-4000-8000-000000000001",
+      "name": "Trigger"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $json;\nlet plan = {};\ntry { plan = JSON.parse(input.plan_json || '{}'); } catch { plan = {}; }\n\nreturn {\n  json: {\n    chat_id: input.chat_id,\n    api_key: input.api_key,\n    base_url: input.base_url,\n    plan: plan\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-720, 0],
+      "id": "f1000001-0001-4000-8000-000000000002",
+      "name": "Parse Plan"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "4ehGMmYVXVBAb59L",
+          "mode": "list",
+          "cachedResultName": "bot_sessions",
+          "cachedResultUrl": "/projects/4BOWKJZxZYscoIAp/datatables/4ehGMmYVXVBAb59L"
+        },
+        "filters": {
+          "conditions": [
+            { "keyName": "chat_id", "keyValue": "={{ $json.chat_id }}" }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "phase": "executing",
+            "locked": true
+          },
+          "matchingColumns": [],
+          "schema": [
+            { "id": "chat_id",    "displayName": "chat_id",    "required": false, "defaultMatch": false, "display": true, "type": "string",  "readOnly": false, "removed": false },
+            { "id": "phase",      "displayName": "phase",      "required": false, "defaultMatch": false, "display": true, "type": "string",  "readOnly": false, "removed": false },
+            { "id": "locked",     "displayName": "locked",     "required": false, "defaultMatch": false, "display": true, "type": "boolean", "readOnly": false, "removed": false },
+            { "id": "api_key",    "displayName": "api_key",    "required": false, "defaultMatch": false, "display": true, "type": "string",  "readOnly": false, "removed": false },
+            { "id": "base_url",   "displayName": "base_url",   "required": false, "defaultMatch": false, "display": true, "type": "string",  "readOnly": false, "removed": false },
+            { "id": "state_json", "displayName": "state_json", "required": false, "defaultMatch": false, "display": true, "type": "string",  "readOnly": false, "removed": false },
+            { "id": "plan_json",  "displayName": "plan_json",  "required": false, "defaultMatch": false, "display": true, "type": "string",  "readOnly": false, "removed": false },
+            { "id": "last_error", "displayName": "last_error", "required": false, "defaultMatch": false, "display": true, "type": "string",  "readOnly": false, "removed": false }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [-480, 0],
+      "id": "f1000001-0001-4000-8000-000000000003",
+      "name": "Set Executing Phase"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Plan').first().json.chat_id }}",
+        "text": "🚀 Начинаю выполнение...",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [-240, 0],
+      "id": "f1000001-0001-4000-8000-000000000004",
+      "name": "Telegram — Starting",
+      "credentials": { "telegramApi": { "id": "REPLACE", "name": "Tariff Bot" } }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const plan = $('Parse Plan').first().json.plan;\nconst toCreate = plan.tariffs_to_create || [];\n\nif (toCreate.length === 0) {\n  return [{ json: { skip: true, tariff_map: {}, plan: plan, chat_id: $('Parse Plan').first().json.chat_id, api_key: $('Parse Plan').first().json.api_key, base_url: $('Parse Plan').first().json.base_url } }];\n}\n\nreturn toCreate.map(t => ({\n  json: {\n    skip: false,\n    price_key: t.price_key,\n    api_key: $('Parse Plan').first().json.api_key,\n    base_url: $('Parse Plan').first().json.base_url,\n    payload: t.create_payload,\n    plan: plan,\n    chat_id: $('Parse Plan').first().json.chat_id\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "id": "f1000001-0001-4000-8000-000000000005",
+      "name": "Expand Tariffs to Create"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 3 },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.skip }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "true", "singleValue": true }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [240, 0],
+      "id": "f1000001-0001-4000-8000-000000000006",
+      "name": "IF — Skip Tariff Creation?"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "REPLACE_CREATE_TARIFF_ID",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/REPLACE_CREATE_TARIFF_ID",
+          "cachedResultName": "v2 Tool — Create Tariff"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "api_key": "={{ $json.api_key }}",
+            "base_url": "={{ $json.base_url }}",
+            "payload": "={{ $json.payload }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            { "id": "api_key",  "displayName": "api_key",  "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string", "removed": false },
+            { "id": "base_url", "displayName": "base_url", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string", "removed": false },
+            { "id": "payload",  "displayName": "payload",  "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "object", "removed": false }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": { "executionMode": "each" }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [480, -80],
+      "id": "f1000001-0001-4000-8000-000000000007",
+      "name": "Create Tariffs"
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "created_results",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [720, -80],
+      "id": "f1000001-0001-4000-8000-000000000008",
+      "name": "Collect Created Tariffs"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const plan = $('Parse Plan').first().json.plan;\nconst chatId = $('Parse Plan').first().json.chat_id;\nconst apiKey = $('Parse Plan').first().json.api_key;\nconst baseUrl = $('Parse Plan').first().json.base_url;\n\n// Build tariff map: price_key -> tariff_id\nconst tariffMap = {};\nconst creationErrors = [];\n\n// Add pre-existing matched tariffs\nfor (const t of (plan.tariffs_matched || [])) {\n  tariffMap[t.price_key] = t.tariff_id;\n}\n\n// Check if we came from creation path or skip path\nconst allItems = $items();\nfor (const item of allItems) {\n  const results = item.json.created_results || [];\n  for (let i = 0; i < results.length; i++) {\n    const r = results[i];\n    const toCreate = plan.tariffs_to_create || [];\n    if (r.ok && r.created_tariff_id) {\n      const priceKey = toCreate[i]?.price_key;\n      if (priceKey) tariffMap[priceKey] = r.created_tariff_id;\n    } else if (!r.ok) {\n      creationErrors.push(`Не удалось создать тариф: ${r.error}`);\n    }\n  }\n}\n\n// Build assignment chunks (max 300 seats per request)\nconst chunks = [];\nfor (const assignment of (plan.assignments || [])) {\n  const tariffId = tariffMap[assignment.price_key] || assignment.tariff_id;\n  if (!tariffId) {\n    creationErrors.push(`Не найден tariff_id для ${assignment.sector_name} (price_key: ${assignment.price_key})`);\n    continue;\n  }\n  const seatIds = assignment.seat_ids || [];\n  const CHUNK_SIZE = 300;\n  for (let i = 0; i < seatIds.length; i += CHUNK_SIZE) {\n    chunks.push({\n      sector_name: assignment.sector_name,\n      price_key: assignment.price_key,\n      tariff_id: tariffId,\n      seat_ids: seatIds.slice(i, i + CHUNK_SIZE),\n      chunk_index: Math.floor(i / CHUNK_SIZE),\n      api_key: apiKey,\n      base_url: baseUrl\n    });\n  }\n}\n\nif (chunks.length === 0 && creationErrors.length === 0) {\n  creationErrors.push('Нет назначений для выполнения');\n}\n\nreturn [{\n  json: {\n    chat_id: chatId,\n    api_key: apiKey,\n    base_url: baseUrl,\n    plan: plan,\n    tariff_map: tariffMap,\n    assignment_chunks: chunks,\n    creation_errors: creationErrors\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [960, 0],
+      "id": "f1000001-0001-4000-8000-000000000009",
+      "name": "Build Tariff Map + Assignment Chunks"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Expand assignment_chunks into individual items for per-chunk execution\nconst data = $json;\nconst chunks = data.assignment_chunks || [];\n\nif (chunks.length === 0) {\n  return [{ json: { ...data, skip_assignments: true } }];\n}\n\nreturn chunks.map(chunk => ({\n  json: {\n    chat_id: data.chat_id,\n    api_key: chunk.api_key,\n    base_url: chunk.base_url,\n    plan: data.plan,\n    tariff_map: data.tariff_map,\n    creation_errors: data.creation_errors,\n    session_id: data.plan.session_id,\n    tariff_id: chunk.tariff_id,\n    seat_ids: chunk.seat_ids,\n    sector_name: chunk.sector_name,\n    chunk_index: chunk.chunk_index,\n    skip_assignments: false\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1200, 0],
+      "id": "f1000001-0001-4000-8000-000000000010",
+      "name": "Expand Assignment Chunks"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 3 },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.skip_assignments }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "true", "singleValue": true }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [1440, 80],
+      "id": "f1000001-0001-4000-8000-000000000017",
+      "name": "IF — Skip Assignments?"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "REPLACE_ASSIGN_TARIFF_ID",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/REPLACE_ASSIGN_TARIFF_ID",
+          "cachedResultName": "v2 Tool — Assign Tariff to Seats"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "api_key": "={{ $json.api_key }}",
+            "base_url": "={{ $json.base_url }}",
+            "session_id": "={{ $json.session_id }}",
+            "tariff_id": "={{ $json.tariff_id }}",
+            "seat_ids": "={{ $json.seat_ids }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            { "id": "api_key",    "displayName": "api_key",    "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string", "removed": false },
+            { "id": "base_url",   "displayName": "base_url",   "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string", "removed": false },
+            { "id": "session_id", "displayName": "session_id", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "number", "removed": false },
+            { "id": "tariff_id",  "displayName": "tariff_id",  "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "number", "removed": false },
+            { "id": "seat_ids",   "displayName": "seat_ids",   "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "object", "removed": false }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": { "executionMode": "each" }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [1440, -80],
+      "id": "f1000001-0001-4000-8000-000000000011",
+      "name": "Assign Tariffs to Seats"
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "assignment_results",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [1680, 0],
+      "id": "f1000001-0001-4000-8000-000000000012",
+      "name": "Collect Assignment Results"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const allItems = $items();\nconst firstItem = allItems[0]?.json || {};\nconst results = firstItem.assignment_results || [];\nconst chatId = $('Build Tariff Map + Assignment Chunks').first().json.chat_id;\nconst plan = $('Build Tariff Map + Assignment Chunks').first().json.plan;\nconst creationErrors = $('Build Tariff Map + Assignment Chunks').first().json.creation_errors || [];\n\nconst assignmentErrors = results.filter(r => !r.ok).map(r => r.error);\nconst successfulAssignments = results.filter(r => r.ok);\nconst totalAssigned = successfulAssignments.reduce((s, r) => s + (r.assigned_count || 0), 0);\nconst allErrors = [...creationErrors, ...assignmentErrors];\n\nconst status = allErrors.length === 0 ? 'success' : (totalAssigned > 0 ? 'partial' : 'error');\n\nconst summary = plan.summary || {};\n\nlet resultMessage = '';\nif (status === 'success') {\n  resultMessage = [\n    '✅ *Распоясовка выполнена успешно*',\n    '',\n    `Создано тарифов: ${summary.new_tariffs || 0}`,\n    `Назначено мест: ${totalAssigned}`,\n    `Секторов обработано: ${summary.sectors_affected || 0}`\n  ].join('\\n');\n} else if (status === 'partial') {\n  resultMessage = [\n    '⚠️ *Выполнено частично*',\n    '',\n    `Назначено мест: ${totalAssigned}`,\n    '',\n    'Ошибки:',\n    ...allErrors.map(e => `• ${e}`)\n  ].join('\\n');\n} else {\n  resultMessage = [\n    '❌ *Ошибка выполнения*',\n    '',\n    ...allErrors.map(e => `• ${e}`)\n  ].join('\\n');\n}\n\nreturn [{\n  json: {\n    chat_id: chatId,\n    status: status,\n    result_message: resultMessage,\n    total_assigned: totalAssigned,\n    all_errors: allErrors\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1920, 0],
+      "id": "f1000001-0001-4000-8000-000000000013",
+      "name": "Build Final Result"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "4ehGMmYVXVBAb59L",
+          "mode": "list",
+          "cachedResultName": "bot_sessions",
+          "cachedResultUrl": "/projects/4BOWKJZxZYscoIAp/datatables/4ehGMmYVXVBAb59L"
+        },
+        "filters": {
+          "conditions": [
+            { "keyName": "chat_id", "keyValue": "={{ $json.chat_id }}" }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "phase": "idle",
+            "locked": false,
+            "state_json": "{}",
+            "plan_json": "{}",
+            "last_error": "={{ $json.status !== 'success' ? JSON.stringify($json.all_errors) : '' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            { "id": "chat_id",    "displayName": "chat_id",    "required": false, "defaultMatch": false, "display": true, "type": "string",  "readOnly": false, "removed": false },
+            { "id": "phase",      "displayName": "phase",      "required": false, "defaultMatch": false, "display": true, "type": "string",  "readOnly": false, "removed": false },
+            { "id": "locked",     "displayName": "locked",     "required": false, "defaultMatch": false, "display": true, "type": "boolean", "readOnly": false, "removed": false },
+            { "id": "api_key",    "displayName": "api_key",    "required": false, "defaultMatch": false, "display": true, "type": "string",  "readOnly": false, "removed": false },
+            { "id": "base_url",   "displayName": "base_url",   "required": false, "defaultMatch": false, "display": true, "type": "string",  "readOnly": false, "removed": false },
+            { "id": "state_json", "displayName": "state_json", "required": false, "defaultMatch": false, "display": true, "type": "string",  "readOnly": false, "removed": false },
+            { "id": "plan_json",  "displayName": "plan_json",  "required": false, "defaultMatch": false, "display": true, "type": "string",  "readOnly": false, "removed": false },
+            { "id": "last_error", "displayName": "last_error", "required": false, "defaultMatch": false, "display": true, "type": "string",  "readOnly": false, "removed": false }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [2160, 0],
+      "id": "f1000001-0001-4000-8000-000000000014",
+      "name": "Reset State to Idle"
+    },
+    {
+      "parameters": {
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "value": "GZ9ksNrOZgFuLPGH",
+          "mode": "list",
+          "cachedResultName": "chat_history",
+          "cachedResultUrl": "/projects/4BOWKJZxZYscoIAp/datatables/GZ9ksNrOZgFuLPGH"
+        },
+        "filters": {
+          "conditions": [
+            { "keyName": "chat_id", "keyValue": "={{ $('Build Final Result').first().json.chat_id }}" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [2400, 0],
+      "id": "f1000001-0001-4000-8000-000000000015",
+      "name": "Clear Chat History"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Build Final Result').first().json.chat_id }}",
+        "text": "={{ $('Build Final Result').first().json.result_message }}",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [2640, 0],
+      "id": "f1000001-0001-4000-8000-000000000016",
+      "name": "Telegram — Final Result",
+      "credentials": { "telegramApi": { "id": "REPLACE", "name": "Tariff Bot" } }
+    }
+  ],
+  "connections": {
+    "Trigger": { "main": [[{ "node": "Parse Plan", "type": "main", "index": 0 }]] },
+    "Parse Plan": { "main": [[{ "node": "Set Executing Phase", "type": "main", "index": 0 }]] },
+    "Set Executing Phase": { "main": [[{ "node": "Telegram — Starting", "type": "main", "index": 0 }]] },
+    "Telegram — Starting": { "main": [[{ "node": "Expand Tariffs to Create", "type": "main", "index": 0 }]] },
+    "Expand Tariffs to Create": { "main": [[{ "node": "IF — Skip Tariff Creation?", "type": "main", "index": 0 }]] },
+    "IF — Skip Tariff Creation?": {
+      "main": [
+        [{ "node": "Build Tariff Map + Assignment Chunks", "type": "main", "index": 0 }],
+        [{ "node": "Create Tariffs", "type": "main", "index": 0 }]
+      ]
+    },
+    "Create Tariffs": { "main": [[{ "node": "Collect Created Tariffs", "type": "main", "index": 0 }]] },
+    "Collect Created Tariffs": { "main": [[{ "node": "Build Tariff Map + Assignment Chunks", "type": "main", "index": 0 }]] },
+    "Build Tariff Map + Assignment Chunks": { "main": [[{ "node": "Expand Assignment Chunks", "type": "main", "index": 0 }]] },
+    "Expand Assignment Chunks": { "main": [[{ "node": "IF — Skip Assignments?", "type": "main", "index": 0 }]] },
+    "IF — Skip Assignments?": {
+      "main": [
+        [{ "node": "Build Final Result", "type": "main", "index": 0 }],
+        [{ "node": "Assign Tariffs to Seats", "type": "main", "index": 0 }]
+      ]
+    },
+    "Assign Tariffs to Seats": { "main": [[{ "node": "Collect Assignment Results", "type": "main", "index": 0 }]] },
+    "Collect Assignment Results": { "main": [[{ "node": "Build Final Result", "type": "main", "index": 0 }]] },
+    "Build Final Result": { "main": [[{ "node": "Reset State to Idle", "type": "main", "index": 0 }]] },
+    "Reset State to Idle": { "main": [[{ "node": "Clear Chat History", "type": "main", "index": 0 }]] },
+    "Clear Chat History": { "main": [[{ "node": "Telegram — Final Result", "type": "main", "index": 0 }]] }
+  },
+  "pinData": {},
+  "settings": { "executionOrder": "v1" },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 0
+}

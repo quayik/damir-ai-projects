@@ -1,0 +1,246 @@
+{
+  "name": "(CONENT) Tool Workflow — Assign Tariff To Seats",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "chat_id"
+            },
+            {
+              "name": "session_id",
+              "type": "number"
+            },
+            {
+              "name": "tariff_id",
+              "type": "number"
+            },
+            {
+              "name": "seat_ids",
+              "type": "array"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "134f52d7-1968-4cab-a683-e41d3ec8550b",
+      "name": "Execute Workflow Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "e8Jwcqo1X0ljSs0D",
+          "mode": "list",
+          "cachedResultName": "(CONTENT) Internal bot sessions",
+          "cachedResultUrl": "/projects/UAYN037wYKkskwgH/datatables/e8Jwcqo1X0ljSs0D"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chat_id",
+              "keyValue": "={{ $('Execute Workflow Trigger').first().json.chat_id }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        224,
+        0
+      ],
+      "id": "aaa8eb8a-e8f2-4e22-bb71-2483dbf95600",
+      "name": "Data Table — Load session auth"
+    },
+    {
+      "parameters": {
+        "jsCode": "const row = $json;\nconst input = $('Execute Workflow Trigger').first().json;\n\nlet headers = {};\ntry {\n  headers = JSON.parse(row.request_headers_json || '{}');\n} catch {\n  headers = {};\n}\n\nconst seatIdsRaw = Array.isArray(input.seat_ids) ? input.seat_ids : [];\nconst seat_ids = [...new Set(\n  seatIdsRaw\n    .map(v => Number(v))\n    .filter(v => Number.isFinite(v) && v > 0)\n)];\n\nreturn [{\n  json: {\n    base_url: row.base_url,\n    headers,\n    payload: {\n      session_id: Number(input.session_id || row.session_id),\n      tariff_id: Number(input.tariff_id),\n      seat_ids\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        432,
+        0
+      ],
+      "id": "47de912e-9bb1-4efd-a00d-72ef9be10244",
+      "name": "Code — Build payload"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "23fe1ba4-9120-44ba-b3f6-4796587b2c26",
+              "leftValue": "={{ $json.payload.tariff_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "8be679e3-e880-4a04-b1e7-cf71de583130",
+              "leftValue": "={{ $json.payload.seat_ids.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        640,
+        0
+      ],
+      "id": "a5026ca2-4a8a-4299-ba4e-46e98d9ea4b3",
+      "name": "IF — payload valid?"
+    },
+    {
+      "parameters": {
+        "jsCode": "const resp = $('HTTP Request — Apply Tariff').first().json;\nconst payload = $('Code — Build payload').first().json.payload;\n\nconst hasHttpError =\n  resp?.error ||\n  resp?.message ||\n  resp?.statusCode >= 400;\n\nreturn [{\n  json: {\n    ok: !hasHttpError,\n    assigned_count: hasHttpError ? 0 : payload.seat_ids.length,\n    errors: hasHttpError ? [resp?.message || resp?.error || 'Не удалось назначить тариф на места'] : [],\n    response_raw: resp,\n    request_payload: payload\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1104,
+        -80
+      ],
+      "id": "3d621dd7-fae2-46b5-b30c-f4548625e7e6",
+      "name": "Code — Return result"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.base_url }}/event/v1/backoffice/tariffs/seat",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "cookie",
+              "value": "={{ $json.headers.cookie }}"
+            },
+            {
+              "name": "x-csrf-token",
+              "value": "={{ $json.headers['x-csrf-token'] }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.payload }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        896,
+        -80
+      ],
+      "id": "5d1fb231-3007-4afc-85e1-f7387c8c69b8",
+      "name": "HTTP Request — Apply Tariff",
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Data Table — Load session auth",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data Table — Load session auth": {
+      "main": [
+        [
+          {
+            "node": "Code — Build payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Build payload": {
+      "main": [
+        [
+          {
+            "node": "IF — payload valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF — payload valid?": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request — Apply Tariff",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request — Apply Tariff": {
+      "main": [
+        [
+          {
+            "node": "Code — Return result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "614bbdab-a82c-40d4-ac92-d44d18609e08",
+  "meta": {
+    "instanceId": "c9e37b908d6affb931cb8cbbbcbd520f8fd093425b7385cbc99482343d341a9e"
+  },
+  "id": "Tmpw8X1qC8ggW8i8",
+  "tags": [
+    {
+      "updatedAt": "2025-12-22T04:24:44.131Z",
+      "createdAt": "2025-12-22T04:24:44.131Z",
+      "id": "DfDVYaJxjLfktfvS",
+      "name": "CONTENT"
+    }
+  ]
+}

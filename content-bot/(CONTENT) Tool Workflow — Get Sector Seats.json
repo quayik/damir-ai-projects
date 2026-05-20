@@ -1,0 +1,183 @@
+{
+  "name": "(CONTENT) Tool Workflow — Get Sector Seats",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "const row = $json;\n\nlet headers = {};\ntry {\n  headers = JSON.parse(row.request_headers_json || '{}');\n} catch {\n  headers = {};\n}\n\nconst input = $input.first()?.json ?? {};\n\nfunction pickNumber(...values) {\n  for (const v of values) {\n    if (v === null || v === undefined || v === '') continue;\n    const n = Number(v);\n    if (Number.isFinite(n)) return n;\n  }\n  return null;\n}\n\nfunction pickBoolean(...values) {\n  for (const v of values) {\n    if (v === null || v === undefined || v === '') continue;\n    if (typeof v === 'boolean') return v;\n    const s = String(v).toLowerCase();\n    if (s === 'true') return true;\n    if (s === 'false') return false;\n  }\n  return true;\n}\n\nreturn [{\n  json: {\n    base_url: row.base_url,\n    headers,\n    chat_id: input.chat_id || row.chat_id || null,\n    session_id: pickNumber(input.session_id, row.session_id),\n    sector_id: pickNumber(input.sector_id),\n    with_tariffs: pickBoolean(input.with_tariffs, true)\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "addf722b-de70-409c-bfba-42023511c405",
+      "name": "Code — Build request config"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.base_url }}/event/v1/backoffice/sectors/{{ $('Execute Workflow Trigger').first().json.sector_id }}/seats?with_tariffs={{ $json.with_tariffs ? 'true' : 'false' }}&session_id={{ $json.session_id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "cookie",
+              "value": "={{ $json.headers.cookie }}"
+            },
+            {
+              "name": "x-csrf-token",
+              "value": "={{ $json.headers['x-csrf-token'] }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        496,
+        0
+      ],
+      "id": "34b61195-0bf7-4de2-91e8-5e165f3bf1b7",
+      "name": "HTTP Request — Get Sector Seats",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = Array.isArray($json.data) ? $json.data : [];\n\nreturn [{\n  json: {\n    seats: data.map(seat => ({\n      id: seat.id,\n      row: seat.row,\n      num: seat.num\n    }))\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        704,
+        0
+      ],
+      "id": "1a163f7c-08a6-4123-9f86-733b1a8e3ebd",
+      "name": "Return clean result"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "e8Jwcqo1X0ljSs0D",
+          "mode": "list",
+          "cachedResultName": "(CONTENT) Internal bot sessions",
+          "cachedResultUrl": "/projects/UAYN037wYKkskwgH/datatables/e8Jwcqo1X0ljSs0D"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chat_id",
+              "keyValue": "={{ $json.chat_id }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        32,
+        0
+      ],
+      "id": "8258268b-cb3a-4ae0-b52c-f0d3027ec59e",
+      "name": "Data Table — Load session auth"
+    },
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "chat_id"
+            },
+            {
+              "name": "session_id",
+              "type": "number"
+            },
+            {
+              "name": "sector_id",
+              "type": "number"
+            },
+            {
+              "name": "with_tariffs",
+              "type": "boolean"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -144,
+        0
+      ],
+      "id": "1f1f0879-1b9c-41d8-87c8-5cdeea280e2a",
+      "name": "Execute Workflow Trigger"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Code — Build request config": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request — Get Sector Seats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request — Get Sector Seats": {
+      "main": [
+        [
+          {
+            "node": "Return clean result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data Table — Load session auth": {
+      "main": [
+        [
+          {
+            "node": "Code — Build request config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Data Table — Load session auth",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "9c1249e3-5d58-4324-9322-bbd06409d5c0",
+  "meta": {
+    "instanceId": "c9e37b908d6affb931cb8cbbbcbd520f8fd093425b7385cbc99482343d341a9e"
+  },
+  "id": "1MnInlrIvwc7NbK8",
+  "tags": [
+    {
+      "updatedAt": "2025-12-22T04:24:44.131Z",
+      "createdAt": "2025-12-22T04:24:44.131Z",
+      "id": "DfDVYaJxjLfktfvS",
+      "name": "CONTENT"
+    }
+  ]
+}
